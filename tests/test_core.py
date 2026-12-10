@@ -70,7 +70,7 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
 
     def test_windowed_signed_binary_digits_reconstruct_values(self) -> None:
-        for width in (3, 4):
+        for width in range(3, 15):
             max_digit = 1 << (width - 1)
             for value in range(1, 2049):
                 digits = _windowed_signed_binary_digits(value, width)

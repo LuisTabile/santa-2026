@@ -48,6 +48,7 @@ class _ReverseStep:
 
 _SMALL_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
 _FACTOR_CANDIDATES = _SMALL_PRIMES
+_RADIX_BASES = tuple(range(2, 33)) + (40, 48, 64, 128, 256, 512, 1024)
 
 
 class BinaryConstructionSolver:
@@ -705,13 +706,9 @@ class BinaryConstructionSolver:
         cached = self._encoding_cost_cache.get(value)
         if cached is not None:
             return cached
-        radix_bases = (
-            4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 128,
-            256, 512, 1024,
-        )
         encodings = ("binary", "signed", "wnaf3", "wnaf4") + tuple(
             f"{prefix}{base}"
-            for base in radix_bases
+            for base in _RADIX_BASES
             for prefix in ("radix", "sradix")
         )
         candidates = (
@@ -746,8 +743,8 @@ class BinaryConstructionSolver:
                     planned.add(result)
             return missing
         results: list[int] = []
-        if encoding in {"wnaf3", "wnaf4"}:
-            width = 3 if encoding == "wnaf3" else 4
+        if encoding.startswith("wnaf"):
+            width = int(encoding.removeprefix("wnaf"))
             digits = _windowed_signed_binary_digits(value, width)
             magnitudes = sorted({abs(digit) for digit in digits if abs(digit) > 1})
             for magnitude in magnitudes:
@@ -775,8 +772,8 @@ class BinaryConstructionSolver:
             digits = [int(bit) for bit in bin(value)[3:]]
         elif encoding == "signed":
             digits = _signed_binary_digits(value)[1:]
-        elif encoding in {"wnaf3", "wnaf4"}:
-            width = 3 if encoding == "wnaf3" else 4
+        elif encoding.startswith("wnaf"):
+            width = int(encoding.removeprefix("wnaf"))
             digits = _windowed_signed_binary_digits(value, width)[1:]
         else:
             raise ValueError(f"Unknown integer encoding: {encoding}")
@@ -872,8 +869,8 @@ class BinaryConstructionSolver:
             digits = [int(bit) for bit in bin(value)[2:]]
         elif encoding == "signed":
             digits = _signed_binary_digits(value)
-        elif encoding in {"wnaf3", "wnaf4"}:
-            width = 3 if encoding == "wnaf3" else 4
+        elif encoding.startswith("wnaf"):
+            width = int(encoding.removeprefix("wnaf"))
             digits = _windowed_signed_binary_digits(value, width)
             magnitudes = sorted({abs(digit) for digit in digits if abs(digit) > 1})
             self._reserved_values.update(magnitudes)

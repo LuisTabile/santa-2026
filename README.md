@@ -13,6 +13,12 @@ The rules, execution simulator, deterministic starter solver, CSV writer, and su
 
 ## Commands
 
+Install the local package before running tests or using the installed command:
+
+```powershell
+python -m pip install -e .
+```
+
 Run the test suite with:
 
 ```powershell
@@ -31,7 +37,7 @@ Validate a generated submission independently:
 python -m santa_elf validate data/puzzles.csv artifacts/submission.csv
 ```
 
-Install the command-line entry point locally with `python -m pip install -e .`, then use `santa-elf solve ...` or `santa-elf validate ...`.
+After installation, use `santa-elf solve ...` or `santa-elf validate ...`. If the Python scripts directory is not on `PATH`, invoke the same commands through `python -m santa_elf`.
 
 Puzzle input CSV columns are `id`, `starting_values`, `targets`, `value_limit`, and `registers`. Array columns contain JSON. Submission CSV columns are exactly `id` and `program`, with each program represented as a JSON array of four-element instructions.
 

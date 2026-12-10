@@ -25,14 +25,15 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 
 ## Verification evidence
 
-- 23 tests pass with `python -m unittest discover -s tests -v`.
+- 25 tests pass with `python -m unittest discover -s tests -v`.
 - The solver produced and validated programs for all 1,000 scored puzzle IDs.
 - The scored programs total 946,817 instructions, 36.5% fewer than the 1,490,379-instruction Kaggle sample.
 - The largest scored program has 2,127 instructions and a 30,518-byte program cell, below the competition limits.
 - All 200 practice puzzles also pass validation; family-level results are recorded in [the evaluation report](docs/baseline-evaluation.md).
 - Kaggle successfully received the windowed signed-digit submission and reported a public score of 946,817, improving on the previous 1,054,594 submission.
 - The Apache-2.0 Asterios Panoras portfolio snapshot (version 597, December 4, 2026) merges with the local baseline to 125,213 instructions. All 1,000 resulting programs pass the local reference simulator. Kaggle submission is pending.
-- ZhuRunda's CC0 dataset snapshot (version 61, December 9, 2026) provides a newer 124,908-instruction complete frontier submission. It improves the previous local candidate by 305 instructions, and all 1,000 puzzles pass this project's simulator. Kaggle submission is pending due to missing CLI authentication.
+- ZhuRunda's CC0 dataset snapshot (version 61, December 9, 2026) improved the earlier portfolio to 124,908 instructions. Ishan Karnick's Apache-2.0 frontier dataset (version 1300) yielded a further merged candidate of 124,844 instructions. Kaggle confirmed the submission's public score as 124,844.
+- Georgy Mamarin's public frontier (version 54) was merged and replay-validated against the current 124,844 candidate; it did not shorten any puzzle program, so no redundant submission was sent.
 - Third-party source attribution and license details are recorded in [THIRD_PARTY.md](THIRD_PARTY.md); portfolio data and generated submissions remain excluded from Git.
 
 ## Reproduction

@@ -25,7 +25,9 @@ This solver uses 543,562 fewer instructions than the sample, a 36.5% reduction. 
 
 The project also supports selecting the shortest independently replayed program per puzzle from public portfolios. The December 4, 2026 snapshot of Asterios Panoras's Apache-2.0 dataset produced **125,213 instructions** across all 1,000 scored puzzles when merged with the local baseline. Every selected program passed this repository's simulator and submission validator. The downloaded portfolio and generated CSV remain local under ignored `artifacts/`; attribution and license details are in [THIRD_PARTY.md](THIRD_PARTY.md). This score is a locally calculated instruction total; submit the artifact to Kaggle to obtain a Kaggle score.
 
-The latest verified candidate uses ZhuRunda's CC0 public frontier submission (dataset version 61, December 9, 2026): **124,908 instructions**, an additional 305-instruction improvement. It passed full replay validation across all 1,000 puzzles. The generated file is `artifacts/merged-zhurunda-v61.csv`; this local total has not yet been submitted to Kaggle.
+The best verified submission combines the ZhuRunda CC0 frontier with shorter programs from Ishan Karnick's Apache-2.0 frontier dataset (version 1300, December 9, 2026). It passed full replay validation across all 1,000 puzzles and received an official Kaggle public score of **124,844 instructions**, improving our previous verified score of 124,908 by 64 instructions. The generated file is `artifacts/merged-ishankarnick-v1300.csv`; source attribution and license notes are in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+We also compared Georgy Mamarin's public frontier dataset (version 54) against this candidate. It did not provide a shorter valid program for any puzzle, so no duplicate submission was made. Public frontier scores are moving targets; this repository records the checked score and source snapshots, not a claim of leaderboard rank or global optimality.
 
 ## Solver approach
 

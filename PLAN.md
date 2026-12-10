@@ -1,34 +1,45 @@
-# Santa 2026 Solution Plan
+# Project Plan and Delivery Status
 
 ## Objective
-Build a reproducible, rule-compliant solver for all 1,000 scored puzzles in Kaggle's Santa 2026 - The Elf Calculator competition and produce a validated UTF-8 CSV submission.
 
-## Confirmed competition requirements
-- Input: `puzzles.csv` with IDs `scored_0001` through `scored_1000`, ordered positive integer starting values, sorted positive integer targets, a per-puzzle `value_limit`, and 48 registers.
-- Program: JSON array of four-element instructions `[operator, source_a, source_b, destination]` using `+`, `-`, `*`, `/`; register indices are 0..47 and sources must be defined.
-- Arithmetic: every register value is a positive integer no greater than `value_limit`; subtraction must remain positive; division must be exact. Reads happen before writes, so overwriting a source is legal. Repeated sources are legal.
-- Coverage: every target must occur in a register at least once. Initial values count. Later overwrites do not remove coverage.
-- Limits: at most 4,096 instructions and 131,072 UTF-8 bytes per `program` cell. Every instruction counts, including redundant instructions.
-- Submission: UTF-8 CSV with exactly `id,program`, all scored IDs exactly once. Minimize total instruction count.
-- Entry deadline: January 21, 2027; final submission deadline: January 28, 2027, at 11:59 PM UTC (per current competition page).
-- Competition entry is acceptance of a legally binding agreement. The user must perform the Join/acceptance action.
+Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf Calculator competition, validate it against the complete scored dataset, and produce a correctly formatted submission file.
 
-## Implementation plan
-1. Create an isolated `santa-2026` repository and keep all competition work under this task folder.
-2. Add a documented Python package for strict puzzle/submission parsing, arithmetic program simulation, solver strategies, and CSV generation.
-3. Establish a correct baseline solver that replays the official sample programs when available, then improve instruction counts through dynamic programming/search and puzzle-family analysis.
-4. Build an independent validator that checks every instruction, register/value bound, target coverage, row identity, CSV encoding/schema, and Kaggle size limits; report per-puzzle and aggregate scores.
-5. Add unit, property-style, and end-to-end tests for arithmetic edge cases, overwrite behavior, malformed inputs, solver coverage, and submission round trips.
-6. Benchmark candidate strategies on practice puzzles and compare against the official sample baseline; retain reproducible metrics and deterministic seeds.
-7. Generate and validate the scored submission only after the official data files are available locally.
-8. Document setup, commands, strategy, validation evidence, and remaining submission steps in English.
+## Competition contract
 
-## Data and entry dependency
-The Kaggle Data page currently requires competition entry to access `puzzles.csv`, `practice_puzzles.csv`, and `sample_submission.csv`. The user must review and accept the competition's binding rules in the browser before those files can be fetched from Kaggle. Until then, implementation and tests will use synthetic fixtures and publicly visible format/rule information; no final scored submission can be claimed.
+- Each scored puzzle provides starting values, ordered targets, a value limit, and 48 registers.
+- An instruction is `[operator, source_a, source_b, destination]`; operators are `+`, `-`, `*`, and exact `/`.
+- Register values must remain positive integers no greater than the puzzle's `value_limit`; subtraction must stay positive and division must have no remainder.
+- Every target must appear in a register at least once. Starting values count, and coverage persists after a register is overwritten.
+- A program may contain at most 4,096 instructions and its UTF-8 CSV cell may contain at most 131,072 bytes.
+- The submission CSV must contain exactly the `id,program` columns and one row for every scored ID. The score is the total instruction count; lower is better.
 
-## Acceptance criteria
-- Every source file and code-facing document is in English.
-- A deterministic command can solve/validate all available puzzles and write the required CSV.
-- Tests cover rule semantics and malformed submissions.
-- The official scored dataset is solved with all 1,000 IDs exactly once, all limits satisfied, and every target covered.
-- Each change is committed with a semantic English commit message and the configured user remains the only author.
+## Delivered components
+
+1. A Python package with validated puzzle and instruction models, a reference simulator, solver strategies, CSV generation, and a command-line interface.
+2. A deterministic heuristic combining direct operations, reusable register values, binary and signed-binary representations, and factored constructions.
+3. An independent validator for all competition arithmetic, coverage, schema, identity, and size requirements.
+4. Unit tests for arithmetic edge cases, malformed inputs, register reuse, solver behavior, randomized puzzles, and CSV round trips.
+5. Full-dataset evaluation against Kaggle's sample submission and the 200-puzzle practice set.
+6. English-language setup, methodology, and benchmark documentation.
+
+## Verification evidence
+
+- 22 tests pass with `python -m unittest discover -s tests -v`.
+- The solver produced and validated programs for all 1,000 scored puzzle IDs.
+- The scored programs total 1,054,594 instructions, 29.2% fewer than the 1,490,379-instruction Kaggle sample.
+- The largest scored program has 2,532 instructions and a 35,959-byte program cell, below the competition limits.
+- All 200 practice puzzles also pass validation; family-level results are recorded in [the evaluation report](docs/baseline-evaluation.md).
+
+## Reproduction
+
+Install the package, place Kaggle's competition files under the local ignored `data/` directory, then run:
+
+```powershell
+python -m pip install -e .
+python -m unittest discover -s tests -v
+python -m santa_elf solve data/puzzles.csv artifacts/submission.csv
+python -m santa_elf validate data/puzzles.csv artifacts/submission.csv
+```
+
+The downloaded datasets and generated submissions are excluded from Git. This repository records local validation against the competition data; it does not claim that a leaderboard submission was received or that the heuristic is globally optimal.
+

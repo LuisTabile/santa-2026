@@ -19,3 +19,18 @@ The best submitted merge also uses the public `submission.csv` from [Ishan Karni
 ## Santa 2026 Deep Rebuild Annealing
 
 The latest submission incorporates shorter programs from [GoodPJW's Kaggle notebook](https://www.kaggle.com/code/goodpjw2008/santa-2026-deep-rebuild-annealing-lb-124-842), version 83 (December 9, 2026). The notebook declares Apache License 2.0. Its public `submission.csv` and `submission_live_merge.csv` outputs were downloaded for local comparison; only replay-validated programs shorter than the current baseline were selected. Notebook source and search-engine code were not copied into this repository. Refer to the notebook for upstream credits and implementation details.
+
+## Additional Public Frontier Audit
+
+The following public program files were downloaded and compared locally with the 124,842-step portfolio. No rows were selected from these candidates, so they did not affect the submitted file:
+
+- [Ozertuu's SOTA Portfolio notebook](https://www.kaggle.com/code/ozertuu/santa-2026-sota-portfolio-lb-124-842), version 193; the notebook declares Apache License 2.0.
+- [Su-YongAn's 125,303 program dataset](https://www.kaggle.com/datasets/suyongan/santa-2026-elf-calculator-125303-programs), version 1; Apache License 2.0.
+- [OpenAmer's verified merge](https://www.kaggle.com/datasets/amersacirovic/santa-2026-verified-merge-125229), version 2; CC0 1.0.
+- [Fire_Fir's verified frontier](https://www.kaggle.com/datasets/firefir/santa-2026-verified-frontier-125235), version 1; dataset page lists CSV files, and no separate license was recorded in the downloaded artifact.
+- [Alex Chilton's Rudolph programs](https://www.kaggle.com/datasets/alexchilton/santa-2026-rudolph-programs), version 778; no dataset license file was present in the downloaded version.
+- [DeepIOS's 124,849 verified frontier](https://www.kaggle.com/datasets/deepios/santa-2026-verified-frontier-124849), version 1; Apache License 2.0.
+- [Kindasomethin's exact portfolio checkpoints](https://www.kaggle.com/datasets/kindasomethin/santa-2026-exact-portfolio-checkpoints), version 147; Kaggle labels the dataset `Other`. Its README notes that upstream Apache-2.0 and CC0 materials retain their licenses, while some Kaggle outputs have no separate license.
+- [AlekseiProvorov's Cut & Regrow notebook](https://www.kaggle.com/code/leoprovorov/cut-regrow-value-set-search-santa-2026), version 33; Apache License 2.0.
+
+KaggleHub returned HTTP 403 for the GPU-IO and Basin & Lineage datasets referenced by the public notebook, so their files were not locally evaluated. Downloaded candidate artifacts are kept under ignored `artifacts/public_sources/` and are not redistributed by this repository.

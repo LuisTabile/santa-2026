@@ -32,8 +32,9 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 - All 200 practice puzzles also pass validation; family-level results are recorded in [the evaluation report](docs/baseline-evaluation.md).
 - Kaggle successfully received the windowed signed-digit submission and reported a public score of 946,817, improving on the previous 1,054,594 submission.
 - The Apache-2.0 Asterios Panoras portfolio snapshot (version 597, December 4, 2026) merges with the local baseline to 125,213 instructions. All 1,000 resulting programs pass the local reference simulator. Kaggle submission is pending.
-- ZhuRunda's CC0 dataset snapshot (version 61, December 9, 2026) improved the earlier portfolio to 124,908 instructions. Ishan Karnick's Apache-2.0 frontier dataset (version 1300) yielded a further merged candidate of 124,844 instructions. Kaggle confirmed the submission's public score as 124,844.
-- Georgy Mamarin's public frontier (version 54) was merged and replay-validated against the current 124,844 candidate; it did not shorten any puzzle program, so no redundant submission was sent.
+- ZhuRunda's CC0 dataset snapshot (version 61, December 9, 2026) improved the earlier portfolio to 124,908 instructions. Ishan Karnick's Apache-2.0 frontier dataset (version 1300) yielded a merged candidate of 124,844 instructions.
+- GoodPJW's Apache-2.0 deep-rebuild notebook outputs yielded two further independently replayed one-instruction improvements. The latest merged candidate totals 124,842 across all 1,000 puzzles; Kaggle confirmed the same public score.
+- Georgy Mamarin's public frontier (version 54) was checked against an earlier portfolio and did not shorten any puzzle program.
 - Third-party source attribution and license details are recorded in [THIRD_PARTY.md](THIRD_PARTY.md); portfolio data and generated submissions remain excluded from Git.
 
 ## Reproduction

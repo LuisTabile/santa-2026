@@ -142,6 +142,10 @@ class SolverTests(unittest.TestCase):
             frozenset(puzzle.targets),
         )
 
+    def test_authorial_solver_rejects_negative_constant_basis_limit(self) -> None:
+        with self.assertRaisesRegex(ValueError, "basis limit"):
+            AuthorialSynthesisSolver(constant_basis_limit=-1)
+
     def test_authorial_solver_keeps_the_shorter_complete_search_pass(self) -> None:
         puzzle = Puzzle("strategy-selection", (2, 3, 5), (30,), 30)
         baseline = BinaryConstructionSolver().solve(puzzle)

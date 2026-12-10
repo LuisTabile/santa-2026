@@ -580,7 +580,10 @@ class BinaryConstructionSolver:
         cached = self._encoding_cost_cache.get(value)
         if cached is not None:
             return cached
-        radix_bases = (4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 128)
+        radix_bases = (
+            4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 128,
+            256, 512, 1024,
+        )
         encodings = ("binary", "signed", "wnaf3", "wnaf4") + tuple(
             f"{prefix}{base}"
             for base in radix_bases

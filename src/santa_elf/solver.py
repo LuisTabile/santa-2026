@@ -580,14 +580,15 @@ class BinaryConstructionSolver:
         cached = self._encoding_cost_cache.get(value)
         if cached is not None:
             return cached
+        radix_bases = (4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 128)
+        encodings = ("binary", "signed", "wnaf3", "wnaf4") + tuple(
+            f"{prefix}{base}"
+            for base in radix_bases
+            for prefix in ("radix", "sradix")
+        )
         candidates = (
             (self._binary_missing_count(value, encoding), encoding)
-            for encoding in (
-                "binary", "signed", "wnaf3", "wnaf4",
-                "radix4", "radix6", "radix8", "radix10", "radix12", "radix16",
-                "radix20", "radix24", "radix32", "radix40", "radix48", "radix64",
-                "radix128",
-            )
+            for encoding in encodings
         )
         result = min(candidates)
         self._encoding_cost_cache[value] = result
@@ -600,11 +601,13 @@ class BinaryConstructionSolver:
         known = {register_value for register_value in self._registers if register_value is not None}
         if value in known:
             return 0
-        if encoding.startswith("radix"):
-            base = int(encoding.removeprefix("radix"))
+        if encoding.startswith(("radix", "sradix")):
+            signed = encoding.startswith("sradix")
+            prefix = "sradix" if signed else "radix"
+            base = int(encoding.removeprefix(prefix))
             if self._value_limit < base:
                 return 10**9
-            results = self._radix_prefix_values(value, base)
+            results = self._radix_prefix_values(value, base, signed=signed)
             if any(result <= 0 or result > self._value_limit for result in results):
                 return 10**9
             planned = set(known)
@@ -658,16 +661,11 @@ class BinaryConstructionSolver:
         return results
 
     @staticmethod
-    def _radix_prefix_values(value: int, base: int) -> list[int]:
+    def _radix_prefix_values(value: int, base: int, *, signed: bool = False) -> list[int]:
         """Return binary-built radix constants and Horner prefixes."""
-        digits: list[int] = []
-        remaining = value
-        while remaining:
-            remaining, digit = divmod(remaining, base)
-            digits.append(digit)
-        digits.reverse()
+        digits = BinaryConstructionSolver._radix_digits(value, base, signed=signed)
         results = [1]
-        for constant in sorted({base, *digits}):
+        for constant in sorted({base, *(abs(digit) for digit in digits)}):
             if constant > 1:
                 results.extend(BinaryConstructionSolver._encoded_prefix_values(constant, "binary"))
         accumulator = digits[0]
@@ -678,6 +676,18 @@ class BinaryConstructionSolver:
                 accumulator += digit
                 results.append(accumulator)
         return results
+
+    @staticmethod
+    def _radix_digits(value: int, base: int, *, signed: bool = False) -> list[int]:
+        """Return most-significant-first unsigned or balanced-radix digits."""
+        digits: list[int] = []
+        while value:
+            value, digit = divmod(value, base)
+            if signed and digit > base // 2:
+                digit -= base
+                value += 1
+            digits.append(digit)
+        return list(reversed(digits))
 
     def _ensure_binary(self, value: int, encoding: str) -> int:
         """Construct an integer from one, reusing cached prefixes when possible."""
@@ -690,16 +700,13 @@ class BinaryConstructionSolver:
                 if register_value is not None
             )
             self._one_index = self._write("/", seed_index, seed_index, 1)
-        if encoding.startswith("radix"):
-            base = int(encoding.removeprefix("radix"))
-            digits: list[int] = []
-            remaining = value
-            while remaining:
-                remaining, digit = divmod(remaining, base)
-                digits.append(digit)
-            digits.reverse()
+        if encoding.startswith(("radix", "sradix")):
+            signed = encoding.startswith("sradix")
+            prefix = "sradix" if signed else "radix"
+            base = int(encoding.removeprefix(prefix))
+            digits = self._radix_digits(value, base, signed=signed)
             self._ensure_radix_constants(base, digits)
-            accumulator = digits[0]
+            accumulator = abs(digits[0])
             accumulator_index = self._find(accumulator)
             if accumulator_index is None:
                 raise AssertionError("Radix digit is not present in the register basis")
@@ -717,10 +724,19 @@ class BinaryConstructionSolver:
                     result = accumulator + digit
                     result_index = self._find(result)
                     if result_index is None:
-                        digit_index = self._find(digit)
-                        if digit_index is None or result > self._value_limit:
+                        digit_index = self._find(abs(digit))
+                        if (
+                            digit_index is None
+                            or result <= 0
+                            or result > self._value_limit
+                        ):
                             raise ValueError(f"Radix-{base} intermediate exceeds value_limit")
-                        result_index = self._write("+", accumulator_index, digit_index, result)
+                        result_index = self._write(
+                            "+" if digit > 0 else "-",
+                            accumulator_index,
+                            digit_index,
+                            result,
+                        )
                     accumulator = result
                     accumulator_index = result_index
             return accumulator_index
@@ -774,7 +790,7 @@ class BinaryConstructionSolver:
 
     def _ensure_radix_constants(self, base: int, digits: list[int]) -> None:
         """Build and preserve only the base and digit values used by this target."""
-        required = {1, base, *(digit for digit in digits if digit > 0)}
+        required = {1, base, *(abs(digit) for digit in digits if digit)}
         self._reserved_values.update(required)
         for value in sorted(required):
             if self._find(value) is None:

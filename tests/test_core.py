@@ -178,6 +178,40 @@ class SolverTests(unittest.TestCase):
         result = simulate(puzzle, program)
         self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
 
+    def test_balanced_radix_digits_reconstruct_positive_integers(self) -> None:
+        for base in (4, 8, 16, 32, 64, 128):
+            for value in range(1, 2049):
+                digits = BinaryConstructionSolver._radix_digits(
+                    value, base, signed=True
+                )
+                reconstructed = sum(
+                    digit * base ** (len(digits) - index - 1)
+                    for index, digit in enumerate(digits)
+                )
+                with self.subTest(base=base, value=value):
+                    self.assertEqual(reconstructed, value)
+                    self.assertTrue(all(abs(digit) <= base // 2 for digit in digits))
+
+    def test_balanced_radix_program_uses_exact_subtractions(self) -> None:
+        puzzle = Puzzle(
+            "balanced-radix", (37,), (999999999999999999,), 10**18
+        )
+        solver = BinaryConstructionSolver()
+        solver._registers = list(puzzle.starting_values) + [None] * 47
+        solver._last_used = [0] * 48
+        solver._clock = 1
+        solver._instructions = []
+        solver._reserved_values = set()
+        solver._persistent_values = set()
+        solver._value_limit = puzzle.value_limit
+        solver._encoding_cost_cache = {}
+        solver._one_index = None
+        result_index = solver._ensure_binary(puzzle.targets[0], "sradix128")
+        self.assertGreaterEqual(result_index, 0)
+        self.assertIn("-", [instruction.operator for instruction in solver._instructions])
+        result = simulate(puzzle, solver._instructions)
+        self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
+
     def test_radix_basis_pressure_preserves_selected_factor(self) -> None:
         puzzle = Puzzle(
             "radix-basis-pressure",

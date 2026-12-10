@@ -25,6 +25,8 @@ This solver uses 543,562 fewer instructions than the sample, a 36.5% reduction. 
 
 The project also supports selecting the shortest independently replayed program per puzzle from public portfolios. The December 4, 2026 snapshot of Asterios Panoras's Apache-2.0 dataset produced **125,213 instructions** across all 1,000 scored puzzles when merged with the local baseline. Every selected program passed this repository's simulator and submission validator. The downloaded portfolio and generated CSV remain local under ignored `artifacts/`; attribution and license details are in [THIRD_PARTY.md](THIRD_PARTY.md). This score is a locally calculated instruction total; submit the artifact to Kaggle to obtain a Kaggle score.
 
+The latest verified candidate uses ZhuRunda's CC0 public frontier submission (dataset version 61, December 9, 2026): **124,908 instructions**, an additional 305-instruction improvement. It passed full replay validation across all 1,000 puzzles. The generated file is `artifacts/merged-zhurunda-v61.csv`; this local total has not yet been submitted to Kaggle.
+
 ## Solver approach
 
 For each target, the solver evaluates reusable constructions based on:
@@ -58,6 +60,13 @@ Merge one or more public portfolio CSVs with a validated baseline. Portfolio fil
 ```powershell
 python -m santa_elf merge data/puzzles.csv artifacts/merged.csv artifacts/public_sources/asterios-v597/best_programs.csv --baseline artifacts/windowed-submission.csv
 python -m santa_elf validate data/puzzles.csv artifacts/merged.csv
+```
+
+The newer complete CC0 frontier submission can be merged the same way:
+
+```powershell
+python -m santa_elf merge data/puzzles.csv artifacts/merged-latest.csv artifacts/public_sources/zhurunda-v61-submission.csv --baseline artifacts/merged-v597.csv
+python -m santa_elf validate data/puzzles.csv artifacts/merged-latest.csv
 ```
 
 The validator checks the exact submission columns and puzzle IDs, parses every instruction, replays all arithmetic, verifies target coverage, and enforces register, instruction-count, value, and CSV-cell-size limits. It reports the aggregate instruction count used by the competition metric.

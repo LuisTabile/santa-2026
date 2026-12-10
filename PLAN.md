@@ -29,6 +29,7 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 - The scored programs total 1,054,594 instructions, 29.2% fewer than the 1,490,379-instruction Kaggle sample.
 - The largest scored program has 2,532 instructions and a 35,959-byte program cell, below the competition limits.
 - All 200 practice puzzles also pass validation; family-level results are recorded in [the evaluation report](docs/baseline-evaluation.md).
+- Kaggle successfully received the scored submission and reported a public score of 1,054,594.
 
 ## Reproduction
 
@@ -41,5 +42,5 @@ python -m santa_elf solve data/puzzles.csv artifacts/submission.csv
 python -m santa_elf validate data/puzzles.csv artifacts/submission.csv
 ```
 
-The downloaded datasets and generated submissions are excluded from Git. This repository records local validation against the competition data; it does not claim that a leaderboard submission was received or that the heuristic is globally optimal.
+The downloaded datasets and generated submissions are excluded from Git. The recorded Kaggle score confirms that the submission was received and scored; it does not establish that the heuristic is globally optimal or guarantee overall leaderboard placement.
 

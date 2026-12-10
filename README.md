@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The signed-digit solver was replayed and validated against all 1,000 scored puzzles and compared with Kaggle's provided sample submission.
+The signed-digit solver was replayed and validated against all 1,000 scored puzzles and compared with Kaggle's provided sample submission. Kaggle received the submission and assigned a public score of **1,054,594**.
 
 | Measure | Official sample | This solver |
 |---|---:|---:|
@@ -19,7 +19,7 @@ The signed-digit solver was replayed and validated against all 1,000 scored puzz
 | Maximum instructions per program | 2,873 | 2,532 / 4,096 allowed |
 | Maximum program-cell size | — | 35,959 / 131,072 bytes allowed |
 
-This solver uses 435,785 fewer instructions than the sample, a 29.2% reduction. It is a deterministic heuristic, not a proof of optimality or a guarantee of leaderboard placement. See [the evaluation report](docs/baseline-evaluation.md) for practice-set results and reproduction details.
+This solver uses 435,785 fewer instructions than the sample, a 29.2% reduction. It is a deterministic heuristic, not a proof of optimality or a guarantee of overall leaderboard placement. See [the evaluation report](docs/baseline-evaluation.md) for practice-set results and reproduction details.
 
 ## Solver approach
 

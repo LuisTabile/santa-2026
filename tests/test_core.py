@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from santa_elf.models import Instruction, Puzzle, PuzzleError
+from santa_elf.optimizer import DeadCodeEliminator
 from santa_elf.simulator import ProgramError, simulate
 from santa_elf.solver import (
     AuthorialSynthesisSolver,
@@ -63,6 +64,33 @@ class SimulatorTests(unittest.TestCase):
 
 
 class SolverTests(unittest.TestCase):
+    def test_dead_code_elimination_removes_unused_instructions(self) -> None:
+        puzzle = Puzzle("dead-code", (1, 2), (3,), 9)
+        program = [
+            Instruction("+", 0, 0, 2),
+            Instruction("+", 1, 1, 3),
+            Instruction("+", 0, 1, 4),
+            Instruction("*", 4, 4, 5),
+        ]
+
+        optimized = DeadCodeEliminator.optimize(puzzle, program)
+
+        self.assertEqual(optimized, [program[2]])
+        self.assertEqual(simulate(puzzle, optimized).covered_targets, frozenset({3}))
+
+    def test_dead_code_elimination_preserves_target_dependencies(self) -> None:
+        puzzle = Puzzle("target-dependencies", (1,), (3, 6), 10)
+        program = [
+            Instruction("+", 0, 0, 1),
+            Instruction("+", 1, 0, 2),
+            Instruction("*", 1, 2, 3),
+        ]
+
+        optimized = DeadCodeEliminator.optimize(puzzle, program)
+
+        self.assertEqual(optimized, program)
+        self.assertEqual(simulate(puzzle, optimized).covered_targets, frozenset({3, 6}))
+
     def test_factorized_construction_covers_large_product(self) -> None:
         target = (2**20 - 1) * (2**17 - 1)
         puzzle = Puzzle("factorized-target", (3, 7), (target,), target)

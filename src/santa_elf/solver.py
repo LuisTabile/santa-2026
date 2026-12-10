@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from math import gcd, isqrt
 
 from .models import Instruction, Puzzle
+from .optimizer import DeadCodeEliminator
 
 
 @dataclass(frozen=True, slots=True)
@@ -1080,5 +1081,6 @@ class AuthorialSynthesisSolver:
                 shared_factor_limit=self._shared_factor_limit,
             )
             candidates.append(shared)
-        return min(candidates, key=len)
+        best_candidate = min(candidates, key=len)
+        return DeadCodeEliminator.optimize(puzzle, best_candidate)
 

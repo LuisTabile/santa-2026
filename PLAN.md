@@ -25,7 +25,7 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 
 ## Verification evidence
 
-- 38 tests pass with `python -m unittest discover -s tests -v`.
+- 40 tests pass with `python -m unittest discover -s tests -v`.
 - The solver produced and validated programs for all 1,000 scored puzzle IDs.
 - The scored programs total 946,817 instructions, 36.5% fewer than the 1,490,379-instruction Kaggle sample.
 - The largest scored program has 2,127 instructions and a 30,518-byte program cell, below the competition limits.
@@ -37,6 +37,7 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 - An independent authorial wide-radix adaptive-basis candidate generated and validated all 1,000 scored programs for 280,580 instructions, improving the prior 282,691 score by 2,111 (0.75%); no public solution rows were used.
 - A factor-aware authorial pass selected shorter programs against the validated 280,580 candidate and generated 279,319 instructions. The CLI replay validator confirmed all 1,000 rows; the 1,261-instruction improvement (0.45%) uses no public solution rows. The candidate remains 154,477 above the 124,842 reference and has not been submitted to Kaggle.
 - A dense-radix authorial pass tested all bases 2–32 and selected a 278,630-instruction candidate against the 279,319 predecessor. All 1,000 rows passed CLI replay validation; the 689-instruction reduction (0.25%) uses no public solution rows. The candidate remains 153,788 above the 124,842 reference and has not been submitted to Kaggle.
+- Dependency-based dead-code elimination reduced the dense-radix candidate to 278,236 instructions. The resulting 1,000-row CSV passed the CLI replay validator; all 40 unit tests pass, including deletion and dependency-preservation cases. The score remains 153,394 above the 124,842 reference.
 - Georgy Mamarin's public frontier (version 54) was checked against an earlier portfolio and did not shorten any puzzle program.
 - A follow-up public frontier audit compared Ozertuu v193, Su-YongAn v1, OpenAmer v2, Fire_Fir v1, Alex Chilton Rudolph v778, DeepIOS v1, Kindasomethin's exact 124,906 checkpoint, and AlekseiProvorov Cut & Regrow v33. None shortened the 124,842-step portfolio; their combined exact merge also stayed at 124,842. No duplicate or non-improving Kaggle submission was made. Two cited datasets remained unavailable through KaggleHub due to HTTP 403 and were not evaluated.
 - Third-party source attribution and license details are recorded in [THIRD_PARTY.md](THIRD_PARTY.md); portfolio data and generated submissions remain excluded from Git.

@@ -8,6 +8,7 @@ from math import gcd, isqrt
 
 from .models import Instruction, Puzzle
 from .optimizer import DeadCodeEliminator
+from .simulator import ProgramError, simulate
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,6 +214,17 @@ class BinaryConstructionSolver:
                 raise AssertionError("Binary construction did not produce its target")
             self._reserved_values.clear()
 
+        try:
+            simulate(puzzle, self._instructions)
+        except ProgramError as error:
+            if not (use_shallow or seed_limit or shared_factor_limit):
+                raise AssertionError("Unseeded construction failed simulator validation") from error
+            fallback = BinaryConstructionSolver(
+                reverse_depth=self._reverse_depth,
+                reverse_beam_width=self._reverse_beam_width,
+                initial_expression_cost=self._initial_expression_cost,
+            ).solve(puzzle, target_order=ordered_targets)
+            return fallback
         return self._instructions
 
     def _choose_construction(self, target: int) -> _Construction:
@@ -1030,7 +1042,7 @@ class AuthorialSynthesisSolver:
         *,
         reverse_depth: int = 2,
         reverse_beam_width: int = 16,
-        constant_basis_limit: int = 32,
+        constant_basis_limit: int = 40,
         shared_factor_limit: int = 2,
     ) -> None:
         """Configure the deeper authored pass while preserving fallback searches."""

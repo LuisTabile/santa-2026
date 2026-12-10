@@ -8,6 +8,7 @@ from pathlib import Path
 import random
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from santa_elf.models import Instruction, Puzzle, PuzzleError
 from santa_elf.optimizer import DeadCodeEliminator
@@ -90,6 +91,30 @@ class SolverTests(unittest.TestCase):
 
         self.assertEqual(optimized, program)
         self.assertEqual(simulate(puzzle, optimized).covered_targets, frozenset({3, 6}))
+
+    def test_seeded_solver_falls_back_when_validation_fails(self) -> None:
+        puzzle = Puzzle("seeded-fallback", (1,), (2, 3), 10)
+        original_simulate = simulate
+        calls = 0
+
+        def fail_first_validation(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise ProgramError("injected validation failure")
+            return original_simulate(*args, **kwargs)
+
+        with patch(
+            "santa_elf.solver.simulate",
+            side_effect=fail_first_validation,
+        ):
+            program = BinaryConstructionSolver().solve(
+                puzzle,
+                use_shallow=True,
+                seed_limit=4,
+            )
+
+        self.assertEqual(original_simulate(puzzle, program).covered_targets, frozenset({2, 3}))
 
     def test_factorized_construction_covers_large_product(self) -> None:
         target = (2**20 - 1) * (2**17 - 1)

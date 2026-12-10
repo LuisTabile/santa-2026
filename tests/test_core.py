@@ -81,6 +81,21 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(len(program), 7)
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
 
+    def test_signed_binary_representation_shortens_long_runs_of_ones(self) -> None:
+        target = (1 << 40) - 1
+        puzzle = Puzzle("signed-binary", (37,), (target,), 1 << 40)
+        program = BinaryConstructionSolver().solve(puzzle)
+        self.assertLessEqual(len(program), 42)
+        self.assertIn("-", [instruction.operator for instruction in program])
+        self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
+
+    def test_signed_binary_respects_tight_value_limit(self) -> None:
+        target = (1 << 40) - 1
+        puzzle = Puzzle("tight-limit", (37,), (target,), target)
+        program = BinaryConstructionSolver().solve(puzzle)
+        self.assertNotIn("-", [instruction.operator for instruction in program])
+        self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
+
     def test_solver_uses_a_single_direct_operation_without_building_one(self) -> None:
         puzzle = Puzzle("direct", (123, 321), (444,), 444)
         program = BinaryConstructionSolver().solve(puzzle)

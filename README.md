@@ -43,7 +43,7 @@ Puzzle input CSV columns are `id`, `starting_values`, `targets`, `value_limit`, 
 
 ## Current solver strategy and limits
 
-The baseline creates `1` by exact self-division, caches values in the 48-register bank, and forms targets from binary prefixes. It compares this path with factored forms such as `known * binary_operand`, `known * binary_operand + known`, and `known * binary_operand - known`. Targets already present in initial values are covered at zero cost. This remains a heuristic rather than an optimal addition-chain solver.
+The solver creates `1` lazily by exact self-division, caches values in the 48-register bank, and chooses between ordinary binary prefixes and a non-adjacent signed-binary representation. It compares these paths with factored forms such as `known * operand`, `known * operand + known`, and `known * operand - known`. Signed representations are used only when every intermediate value stays within `value_limit`. Targets already present in initial values are covered at zero cost. This remains a heuristic rather than an optimal addition-chain solver.
 
 This is a correctness baseline, not an optimized final strategy. Practice-set analysis and alternative addition-chain/factorization strategies are needed to lower the total score. Do not claim final readiness until the official scored file has been processed and the validator succeeds for all 1,000 IDs.
 
@@ -58,3 +58,5 @@ This is a correctness baseline, not an optimized final strategy. Practice-set an
 - Submission header `id,program`, with each scored ID exactly once
 
 See [PLAN.md](PLAN.md) for the complete implementation plan and the entry/data dependency.
+
+See the [official dataset evaluation](docs/baseline-evaluation.md) for measured results against Kaggle's scored puzzles and sample submission.

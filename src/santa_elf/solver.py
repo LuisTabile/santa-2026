@@ -9,13 +9,14 @@ from .models import Instruction, Puzzle
 
 @dataclass(frozen=True, slots=True)
 class _Construction:
-    """A binary-built value followed by an optional multiply and offset operation."""
+    """An encoded value followed by optional multiplication and offset operations."""
 
     estimated_cost: int
     operand: int
     factor: int | None = None
     offset: int | None = None
     offset_operator: str | None = None
+    encoding: str = "binary"
 
 
 class BinaryConstructionSolver:
@@ -55,7 +56,7 @@ class BinaryConstructionSolver:
                 for value in (construction.operand, construction.factor, construction.offset)
                 if value is not None
             }
-            operand_index = self._ensure_binary(construction.operand)
+            operand_index = self._ensure_binary(construction.operand, construction.encoding)
             if construction.factor is not None:
                 factor_index = self._find(construction.factor)
                 if factor_index is None:
@@ -80,8 +81,8 @@ class BinaryConstructionSolver:
 
     def _choose_construction(self, target: int) -> _Construction:
         known_values = sorted({value for value in self._registers if value is not None})
-        direct_cost = self._binary_missing_count(target)
-        best = _Construction(direct_cost, target)
+        direct_cost, direct_encoding = self._best_binary_encoding(target)
+        best = _Construction(direct_cost, target, encoding=direct_encoding)
 
         for left in known_values:
             for right in known_values:
@@ -112,12 +113,14 @@ class BinaryConstructionSolver:
 
             quotient, remainder = divmod(target, factor)
             if remainder == 0:
+                quotient_cost, quotient_encoding = self._best_binary_encoding(quotient)
                 best = self._prefer(
                     best,
                     _Construction(
-                        self._binary_missing_count(quotient) + 1,
+                        quotient_cost + 1,
                         quotient,
                         factor=factor,
+                        encoding=quotient_encoding,
                     ),
                 )
 
@@ -127,28 +130,32 @@ class BinaryConstructionSolver:
                 plus_numerator = target - offset
                 if plus_numerator > 0 and plus_numerator % factor == 0:
                     quotient = plus_numerator // factor
+                    quotient_cost, quotient_encoding = self._best_binary_encoding(quotient)
                     best = self._prefer(
                         best,
                         _Construction(
-                            self._binary_missing_count(quotient) + 2,
+                            quotient_cost + 2,
                             quotient,
                             factor=factor,
                             offset=offset,
                             offset_operator="+",
+                            encoding=quotient_encoding,
                         ),
                     )
                 minus_numerator = target + offset
                 if minus_numerator % factor == 0:
                     quotient = minus_numerator // factor
                     if quotient > 0 and target + offset <= self._value_limit:
+                        quotient_cost, quotient_encoding = self._best_binary_encoding(quotient)
                         best = self._prefer(
                             best,
                             _Construction(
-                                self._binary_missing_count(quotient) + 2,
+                                quotient_cost + 2,
                                 quotient,
                                 factor=factor,
                                 offset=offset,
                                 offset_operator="-",
+                                encoding=quotient_encoding,
                             ),
                         )
         return best
@@ -159,27 +166,59 @@ class BinaryConstructionSolver:
             return candidate
         return current
 
-    def _binary_missing_count(self, value: int) -> int:
-        """Estimate the number of binary-prefix results not currently held."""
+    def _best_binary_encoding(self, value: int) -> tuple[int, str]:
+        """Choose the cheaper legal binary or signed-digit construction."""
+        ordinary = self._binary_missing_count(value, "binary")
+        signed = self._binary_missing_count(value, "signed")
+        if signed < ordinary:
+            return signed, "signed"
+        return ordinary, "binary"
+
+    def _binary_missing_count(self, value: int, encoding: str) -> int:
+        """Estimate operations for an encoding, rejecting over-limit intermediates."""
         if value <= 0:
             return 10**9
         known = {register_value for register_value in self._registers if register_value is not None}
         if value in known:
             return 0
-        accumulator = 1
-        missing = 0 if 1 in known else 1
-        for bit in bin(value)[3:]:
-            accumulator *= 2
-            if accumulator not in known:
+        results = self._encoded_prefix_values(value, encoding)
+        if any(result <= 0 or result > self._value_limit for result in results):
+            return 10**9
+        planned = set(known)
+        missing = 0
+        if 1 not in planned:
+            missing += 1
+            planned.add(1)
+        for result in results:
+            if result not in planned:
                 missing += 1
-            if bit == "1":
-                accumulator += 1
-                if accumulator not in known:
-                    missing += 1
+                planned.add(result)
         return missing
 
-    def _ensure_binary(self, value: int) -> int:
-        """Construct ``value`` from one while reusing cached binary prefixes."""
+    @staticmethod
+    def _encoded_prefix_values(value: int, encoding: str) -> list[int]:
+        """Return each accumulator value emitted by an integer representation."""
+        accumulator = 1
+        results: list[int] = []
+        if encoding == "binary":
+            digits = [int(bit) for bit in bin(value)[3:]]
+        elif encoding == "signed":
+            digits = _signed_binary_digits(value)[1:]
+        else:
+            raise ValueError(f"Unknown integer encoding: {encoding}")
+        for digit in digits:
+            accumulator *= 2
+            results.append(accumulator)
+            if digit == 1:
+                accumulator += 1
+                results.append(accumulator)
+            elif digit == -1:
+                accumulator -= 1
+                results.append(accumulator)
+        return results
+
+    def _ensure_binary(self, value: int, encoding: str) -> int:
+        """Construct an integer from one, reusing cached prefixes when possible."""
         existing_index = self._find(value)
         if existing_index is not None:
             return existing_index
@@ -191,10 +230,18 @@ class BinaryConstructionSolver:
             self._one_index = self._write("/", seed_index, seed_index, 1)
         accumulator_index = self._one_index
         accumulator = 1
-        for bit in bin(value)[3:]:
+        if encoding == "binary":
+            digits = [int(bit) for bit in bin(value)[3:]]
+        elif encoding == "signed":
+            digits = _signed_binary_digits(value)[1:]
+        else:
+            raise ValueError(f"Unknown integer encoding: {encoding}")
+        for digit in digits:
             doubled = accumulator * 2
             doubled_index = self._find(doubled)
             if doubled_index is None:
+                if doubled > self._value_limit:
+                    raise ValueError("Selected integer encoding exceeds value_limit")
                 doubled_index = self._write(
                     "+", accumulator_index, accumulator_index, doubled
                 )
@@ -202,15 +249,21 @@ class BinaryConstructionSolver:
             accumulator = doubled
             self._touch(accumulator_index)
 
-            if bit == "1":
-                incremented = accumulator + 1
-                incremented_index = self._find(incremented)
-                if incremented_index is None:
+            if digit in (-1, 1):
+                adjusted = accumulator + digit
+                adjusted_index = self._find(adjusted)
+                if adjusted_index is None:
+                    if adjusted <= 0 or adjusted > self._value_limit:
+                        raise ValueError("Selected integer encoding exceeds value_limit")
                     incremented_index = self._write(
-                        "+", accumulator_index, self._one_index, incremented
+                        "+" if digit == 1 else "-",
+                        accumulator_index,
+                        self._one_index,
+                        adjusted,
                     )
-                accumulator_index = incremented_index
-                accumulator = incremented
+                    adjusted_index = incremented_index
+                accumulator_index = adjusted_index
+                accumulator = adjusted
                 self._touch(accumulator_index)
         return accumulator_index
 
@@ -249,4 +302,18 @@ class BinaryConstructionSolver:
     def _touch(self, index: int) -> None:
         self._last_used[index] = self._clock
         self._clock += 1
+
+
+def _signed_binary_digits(value: int) -> list[int]:
+    """Return the non-adjacent signed binary representation of a positive integer."""
+    digits: list[int] = []
+    while value:
+        if value % 2 == 0:
+            digit = 0
+        else:
+            digit = 2 - value % 4
+            value -= digit
+        digits.append(digit)
+        value //= 2
+    return list(reversed(digits))
 

@@ -27,7 +27,7 @@ class Instruction:
     destination: int
 
     def __post_init__(self) -> None:
-        if self.operator not in OPERATORS:
+        if not isinstance(self.operator, str) or self.operator not in OPERATORS:
             raise PuzzleError(f"Unsupported operator: {self.operator!r}")
         for name, value in (
             ("source_a", self.source_a),

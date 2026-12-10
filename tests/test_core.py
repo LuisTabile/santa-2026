@@ -72,6 +72,28 @@ class SolverTests(unittest.TestCase):
         solver = BinaryConstructionSolver()
         self.assertEqual(solver.solve(puzzle), solver.solve(puzzle))
 
+    def test_solver_uses_existing_factors_for_large_targets(self) -> None:
+        factor = 1_000_000_007
+        target = 17 * factor
+        puzzle = Puzzle("factored", (factor,), (target,), target)
+        program = BinaryConstructionSolver().solve(puzzle)
+        self.assertEqual(len(program), 7)
+        self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
+
+    def test_solver_uses_a_single_direct_operation_without_building_one(self) -> None:
+        puzzle = Puzzle("direct", (123, 321), (444,), 444)
+        program = BinaryConstructionSolver().solve(puzzle)
+        self.assertEqual(len(program), 1)
+        self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({444}))
+
+    def test_solver_handles_many_targets_with_register_reuse(self) -> None:
+        targets = tuple(range(1, 129))
+        puzzle = Puzzle("dense-targets", (997, 1231), targets, 1231)
+        program = BinaryConstructionSolver().solve(puzzle)
+        result = simulate(puzzle, program)
+        self.assertEqual(result.covered_targets, frozenset(targets))
+        self.assertLessEqual(len(program), 4096)
+
 
 class DataAndSubmissionTests(unittest.TestCase):
     def test_puzzle_csv_to_submission_round_trip(self) -> None:
@@ -115,6 +137,26 @@ class DataAndSubmissionTests(unittest.TestCase):
             Instruction.from_json_value(["+", 0, 1])
         with self.assertRaises(PuzzleError):
             Instruction("+", 0, 48, 1)
+        with self.assertRaises(PuzzleError):
+            Instruction.from_json_value([[], 0, 1, 2])
+
+    def test_instruction_limit_is_enforced(self) -> None:
+        puzzle = Puzzle("instruction-limit", (1,), (1,), 1)
+        program = [Instruction("/", 0, 0, 0)] * 4097
+        with self.assertRaisesRegex(ProgramError, "4096"):
+            simulate(puzzle, program)
+
+    def test_program_cell_byte_limit_is_enforced(self) -> None:
+        puzzle = Puzzle("byte-limit", (1,), (1,), 1)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "submission.csv"
+            oversized_cell = "[" + (" " * 131072) + "]"
+            with path.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(["id", "program"])
+                writer.writerow([puzzle.puzzle_id, oversized_cell])
+            with self.assertRaisesRegex(PuzzleError, "byte limit"):
+                validate_submission([puzzle], path)
 
     def test_boolean_is_not_accepted_as_integer(self) -> None:
         with self.assertRaises(PuzzleError):

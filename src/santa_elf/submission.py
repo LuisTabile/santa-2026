@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from contextlib import contextmanager
 import json
 from pathlib import Path
 from typing import Iterable
@@ -13,6 +14,17 @@ from .simulator import ProgramError, SimulationResult, simulate
 
 PUZZLE_COLUMNS = ("id", "starting_values", "targets", "value_limit", "registers")
 SUBMISSION_COLUMNS = ("id", "program")
+
+
+@contextmanager
+def _expanded_csv_field_limit():
+    """Temporarily allow reading cells large enough to report byte-limit errors."""
+    previous_limit = csv.field_size_limit()
+    csv.field_size_limit(max(previous_limit, MAX_PROGRAM_BYTES * 16))
+    try:
+        yield
+    finally:
+        csv.field_size_limit(previous_limit)
 
 
 def load_puzzles(path: str | Path) -> list[Puzzle]:
@@ -64,25 +76,29 @@ def validate_submission(
     results: dict[str, SimulationResult] = {}
     score = 0
 
-    with Path(submission_path).open("r", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
-        if reader.fieldnames != list(SUBMISSION_COLUMNS):
-            raise PuzzleError("Submission columns must be exactly 'id,program' in that order")
-        seen: set[str] = set()
-        for row in reader:
-            puzzle_id = row["id"]
-            if puzzle_id not in by_id:
-                raise PuzzleError(f"Unexpected puzzle ID: {puzzle_id}")
-            if puzzle_id in seen:
-                raise PuzzleError(f"Duplicate puzzle ID: {puzzle_id}")
-            seen.add(puzzle_id)
-            cell = row["program"]
-            if len(cell.encode("utf-8")) > MAX_PROGRAM_BYTES:
-                raise PuzzleError(f"Program cell for {puzzle_id} exceeds the Kaggle byte limit")
-            program = load_program(cell)
-            result = simulate(by_id[puzzle_id], program)
-            results[puzzle_id] = result
-            score += len(program)
+    try:
+        with _expanded_csv_field_limit():
+            with Path(submission_path).open("r", encoding="utf-8-sig", newline="") as stream:
+                reader = csv.DictReader(stream)
+                if reader.fieldnames != list(SUBMISSION_COLUMNS):
+                    raise PuzzleError("Submission columns must be exactly 'id,program' in that order")
+                seen: set[str] = set()
+                for row in reader:
+                    puzzle_id = row["id"]
+                    if puzzle_id not in by_id:
+                        raise PuzzleError(f"Unexpected puzzle ID: {puzzle_id}")
+                    if puzzle_id in seen:
+                        raise PuzzleError(f"Duplicate puzzle ID: {puzzle_id}")
+                    seen.add(puzzle_id)
+                    cell = row["program"]
+                    if len(cell.encode("utf-8")) > MAX_PROGRAM_BYTES:
+                        raise PuzzleError(f"Program cell for {puzzle_id} exceeds the Kaggle byte limit")
+                    program = load_program(cell)
+                    result = simulate(by_id[puzzle_id], program)
+                    results[puzzle_id] = result
+                    score += len(program)
+    except csv.Error as error:
+        raise PuzzleError(f"Invalid submission CSV: {error}") from error
 
     missing_ids = set(by_id).difference(results)
     if missing_ids:

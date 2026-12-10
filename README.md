@@ -37,7 +37,7 @@ Puzzle input CSV columns are `id`, `starting_values`, `targets`, `value_limit`, 
 
 ## Current solver strategy and limits
 
-The initial strategy creates `1` by exact self-division and forms each target from its binary representation. For a target `n > 0`, it needs at most `2 * floor(log2(n))` arithmetic instructions after creating `1`. It retains one register containing `1`, uses another as an accumulator, and chooses a register within the fixed 48-register bank. Targets already present in initial values are covered at zero cost. All generated intermediate values are positive and no greater than the target.
+The baseline creates `1` by exact self-division, caches values in the 48-register bank, and forms targets from binary prefixes. It compares this path with factored forms such as `known * binary_operand`, `known * binary_operand + known`, and `known * binary_operand - known`. Targets already present in initial values are covered at zero cost. This remains a heuristic rather than an optimal addition-chain solver.
 
 This is a correctness baseline, not an optimized final strategy. Practice-set analysis and alternative addition-chain/factorization strategies are needed to lower the total score. Do not claim final readiness until the official scored file has been processed and the validator succeeds for all 1,000 IDs.
 

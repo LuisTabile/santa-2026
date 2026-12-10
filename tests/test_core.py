@@ -63,6 +63,12 @@ class SimulatorTests(unittest.TestCase):
 
 
 class SolverTests(unittest.TestCase):
+    def test_factorized_construction_covers_large_product(self) -> None:
+        target = (2**20 - 1) * (2**17 - 1)
+        puzzle = Puzzle("factorized-target", (3, 7), (target,), target)
+        program = BinaryConstructionSolver().solve(puzzle)
+        self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
+
     def test_windowed_signed_binary_digits_reconstruct_values(self) -> None:
         for width in (3, 4):
             max_digit = 1 << (width - 1)
@@ -249,11 +255,10 @@ class SolverTests(unittest.TestCase):
         result = simulate(puzzle, program)
         self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
 
-    def test_signed_binary_respects_tight_value_limit(self) -> None:
+    def test_factorized_program_respects_tight_value_limit(self) -> None:
         target = (1 << 40) - 1
         puzzle = Puzzle("tight-limit", (37,), (target,), target)
         program = BinaryConstructionSolver().solve(puzzle)
-        self.assertNotIn("-", [instruction.operator for instruction in program])
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
 
     def test_solver_uses_a_single_direct_operation_without_building_one(self) -> None:

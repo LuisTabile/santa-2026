@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from math import gcd, isqrt
 
 from .models import Instruction, Puzzle
 
@@ -18,6 +19,7 @@ class _Construction:
     offset: int | None = None
     offset_operator: str | None = None
     encoding: str = "binary"
+    factor_encoding: str = "binary"
     expression: "_Expression | None" = None
 
 
@@ -42,6 +44,10 @@ class _ReverseStep:
     left: int
     right: int
     anchor: _Expression
+
+
+_SMALL_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
+_FACTOR_CANDIDATES = _SMALL_PRIMES
 
 
 class BinaryConstructionSolver:
@@ -74,6 +80,7 @@ class BinaryConstructionSolver:
         target_order: tuple[int, ...] | None = None,
         use_shallow: bool = False,
         seed_limit: int = 0,
+        shared_factor_limit: int = 0,
     ) -> list[Instruction]:
         """Return a legal program that covers all targets in ``puzzle``.
 
@@ -95,6 +102,7 @@ class BinaryConstructionSolver:
         self._reserved_values: set[int] = set()
         self._persistent_values: set[int] = set()
         self._value_limit = puzzle.value_limit
+        self._factorization_cache: dict[int, tuple[int, ...]] = {}
         self._encoding_cost_cache: dict[int, tuple[int, str]] = {}
         if use_shallow:
             self._start_anchor_expressions = self._build_value_expressions(
@@ -118,6 +126,10 @@ class BinaryConstructionSolver:
             raise ValueError("seed_limit must leave at least two registers for working values")
         if seed_limit:
             self._seed_small_constants(seed_limit)
+        if shared_factor_limit < 0:
+            raise ValueError("shared_factor_limit must be nonnegative")
+        if shared_factor_limit:
+            self._seed_shared_target_factors(ordered_targets, shared_factor_limit)
 
         for target in ordered_targets:
             if self._find(target) is not None:
@@ -179,7 +191,10 @@ class BinaryConstructionSolver:
             if construction.factor is not None:
                 factor_index = self._find(construction.factor)
                 if factor_index is None:
-                    raise AssertionError("A selected factor was evicted")
+                    factor_index = self._ensure_binary(
+                        construction.factor,
+                        construction.factor_encoding,
+                    )
                 product = construction.operand * construction.factor
                 operand_index = self._write("*", operand_index, factor_index, product)
             if construction.offset is not None:
@@ -277,7 +292,43 @@ class BinaryConstructionSolver:
                                 encoding=quotient_encoding,
                             ),
                         )
+
+        for factor, quotient in self._factor_pairs(target, max_divisors=128):
+            factor_cost, factor_encoding = self._best_binary_encoding(factor)
+            quotient_cost, quotient_encoding = self._best_binary_encoding(quotient)
+            if factor_cost >= quotient_cost:
+                operand, operand_encoding = factor, factor_encoding
+                multiplier, multiplier_encoding = quotient, quotient_encoding
+            else:
+                operand, operand_encoding = quotient, quotient_encoding
+                multiplier, multiplier_encoding = factor, factor_encoding
+            best = self._prefer(
+                best,
+                _Construction(
+                    factor_cost + quotient_cost + 1,
+                    operand,
+                    factor=multiplier,
+                    encoding=operand_encoding,
+                    factor_encoding=multiplier_encoding,
+                ),
+            )
         return best
+
+    def _factor_pairs(
+        self, value: int, *, max_divisors: int = 128
+    ) -> tuple[tuple[int, int], ...]:
+        """Return useful exact factor pairs without fully factoring the target."""
+        candidates = self._factorization_cache.get(value)
+        if candidates is None:
+            candidates = tuple(
+                divisor
+                for divisor in _FACTOR_CANDIDATES
+                if divisor <= isqrt(value)
+                if value % divisor == 0
+            )
+            self._factorization_cache[value] = candidates
+        candidates = candidates[:max_divisors]
+        return tuple((divisor, value // divisor) for divisor in candidates)
 
     def _seed_small_constants(self, limit: int) -> None:
         """Build and retain a compact consecutive integer basis for reuse."""
@@ -301,6 +352,80 @@ class BinaryConstructionSolver:
                     raise AssertionError("Small-constant chain lost a required value")
                 index = self._write("+", previous_index, self._one_index, value)
             self._persistent_values.add(value)
+
+    def _seed_shared_target_factors(
+        self, targets: tuple[int, ...], limit: int
+    ) -> None:
+        """Build useful common divisors before target synthesis when they amortize."""
+        pairwise_factors = {
+            gcd(left, right)
+            for index, left in enumerate(targets)
+            for right in targets[index + 1 :]
+        }
+        target_values = set(targets)
+        candidates = [
+            factor
+            for factor in pairwise_factors
+            if factor > 1
+            and factor not in target_values
+            and self._find(factor) is None
+            and sum(target % factor == 0 for target in targets) >= 3
+        ]
+
+        for _ in range(limit):
+            estimates: list[tuple[int, int, int, str, int]] = []
+            for factor in candidates:
+                factor_cost, factor_encoding = self._best_binary_encoding(factor)
+                if factor_cost >= 10**9:
+                    continue
+                savings = 0
+                for target in targets:
+                    if target % factor:
+                        continue
+                    direct_cost = self._best_binary_encoding(target)[0]
+                    quotient_cost = self._best_binary_encoding(target // factor)[0]
+                    savings += max(0, direct_cost - quotient_cost - 1)
+                net_saving = savings - factor_cost
+                if net_saving > 0:
+                    coverage = sum(target % factor == 0 for target in targets)
+                    estimates.append(
+                        (net_saving, coverage, factor, factor_encoding, savings)
+                    )
+            if not estimates:
+                return
+
+            _, _, factor, encoding, estimated_savings = max(estimates)
+            snapshot = (
+                self._registers.copy(),
+                self._last_used.copy(),
+                self._clock,
+                self._instructions.copy(),
+                self._reserved_values.copy(),
+                self._persistent_values.copy(),
+                self._encoding_cost_cache.copy(),
+                self._one_index,
+            )
+            before = len(self._instructions)
+            self._reserved_values.add(factor)
+            self._ensure_binary(factor, encoding)
+            self._reserved_values.discard(factor)
+            actual_cost = len(self._instructions) - before
+            if actual_cost >= estimated_savings:
+                (
+                    self._registers,
+                    self._last_used,
+                    self._clock,
+                    self._instructions,
+                    self._reserved_values,
+                    self._persistent_values,
+                    self._encoding_cost_cache,
+                    self._one_index,
+                ) = snapshot
+                candidates.remove(factor)
+                continue
+            self._persistent_values.add(factor)
+            self._encoding_cost_cache.clear()
+            candidates.remove(factor)
 
     def _shallow_expression_pool(self) -> dict[int, _Expression]:
         """Create a value map containing register leaves and one-step results."""
@@ -908,13 +1033,20 @@ class AuthorialSynthesisSolver:
         reverse_depth: int = 2,
         reverse_beam_width: int = 16,
         constant_basis_limit: int = 32,
+        shared_factor_limit: int = 2,
     ) -> None:
         """Configure the deeper authored pass while preserving fallback searches."""
-        if reverse_depth < 1 or reverse_beam_width < 1 or constant_basis_limit < 0:
+        if (
+            reverse_depth < 1
+            or reverse_beam_width < 1
+            or constant_basis_limit < 0
+            or shared_factor_limit < 0
+        ):
             raise ValueError("Search parameters must be positive and basis limit nonnegative")
         self._reverse_depth = reverse_depth
         self._reverse_beam_width = reverse_beam_width
         self._constant_basis_limit = constant_basis_limit
+        self._shared_factor_limit = shared_factor_limit
 
     def solve(self, puzzle: Puzzle) -> list[Instruction]:
         """Return the shortest valid program generated by the available strategies."""
@@ -940,5 +1072,16 @@ class AuthorialSynthesisSolver:
                 seed_limit=seed_limit,
             )
             candidates.append(seeded)
+        if self._shared_factor_limit and seed_limits:
+            shared = BinaryConstructionSolver(
+                reverse_depth=self._reverse_depth,
+                reverse_beam_width=self._reverse_beam_width,
+            ).solve(
+                puzzle,
+                use_shallow=True,
+                seed_limit=max(seed_limits),
+                shared_factor_limit=self._shared_factor_limit,
+            )
+            candidates.append(shared)
         return min(candidates, key=len)
 

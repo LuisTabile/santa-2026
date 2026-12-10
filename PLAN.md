@@ -25,7 +25,7 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 
 ## Verification evidence
 
-- 37 tests pass with `python -m unittest discover -s tests -v`.
+- 38 tests pass with `python -m unittest discover -s tests -v`.
 - The solver produced and validated programs for all 1,000 scored puzzle IDs.
 - The scored programs total 946,817 instructions, 36.5% fewer than the 1,490,379-instruction Kaggle sample.
 - The largest scored program has 2,127 instructions and a 30,518-byte program cell, below the competition limits.
@@ -35,6 +35,7 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 - ZhuRunda's CC0 dataset snapshot (version 61, December 9, 2026) improved the earlier portfolio to 124,908 instructions. Ishan Karnick's Apache-2.0 frontier dataset (version 1300) yielded a merged candidate of 124,844 instructions.
 - GoodPJW's Apache-2.0 deep-rebuild notebook outputs yielded two further independently replayed one-instruction improvements. The latest merged candidate totals 124,842 across all 1,000 puzzles; Kaggle confirmed the same public score.
 - An independent authorial wide-radix adaptive-basis candidate generated and validated all 1,000 scored programs for 280,580 instructions, improving the prior 282,691 score by 2,111 (0.75%); no public solution rows were used.
+- A factor-aware authorial pass selected shorter programs against the validated 280,580 candidate and generated 279,319 instructions. The CLI replay validator confirmed all 1,000 rows; the 1,261-instruction improvement (0.45%) uses no public solution rows. The candidate remains 154,477 above the 124,842 reference and has not been submitted to Kaggle.
 - Georgy Mamarin's public frontier (version 54) was checked against an earlier portfolio and did not shorten any puzzle program.
 - A follow-up public frontier audit compared Ozertuu v193, Su-YongAn v1, OpenAmer v2, Fire_Fir v1, Alex Chilton Rudolph v778, DeepIOS v1, Kindasomethin's exact 124,906 checkpoint, and AlekseiProvorov Cut & Regrow v33. None shortened the 124,842-step portfolio; their combined exact merge also stayed at 124,842. No duplicate or non-improving Kaggle submission was made. Two cited datasets remained unavailable through KaggleHub due to HTTP 403 and were not evaluated.
 - Third-party source attribution and license details are recorded in [THIRD_PARTY.md](THIRD_PARTY.md); portfolio data and generated submissions remain excluded from Git.

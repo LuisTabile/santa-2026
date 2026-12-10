@@ -582,7 +582,12 @@ class BinaryConstructionSolver:
             return cached
         candidates = (
             (self._binary_missing_count(value, encoding), encoding)
-            for encoding in ("binary", "signed", "wnaf3", "wnaf4")
+            for encoding in (
+                "binary", "signed", "wnaf3", "wnaf4",
+                "radix4", "radix6", "radix8", "radix10", "radix12", "radix16",
+                "radix20", "radix24", "radix32", "radix40", "radix48", "radix64",
+                "radix128",
+            )
         )
         result = min(candidates)
         self._encoding_cost_cache[value] = result
@@ -595,6 +600,20 @@ class BinaryConstructionSolver:
         known = {register_value for register_value in self._registers if register_value is not None}
         if value in known:
             return 0
+        if encoding.startswith("radix"):
+            base = int(encoding.removeprefix("radix"))
+            if self._value_limit < base:
+                return 10**9
+            results = self._radix_prefix_values(value, base)
+            if any(result <= 0 or result > self._value_limit for result in results):
+                return 10**9
+            planned = set(known)
+            missing = 0
+            for result in results:
+                if result not in planned:
+                    missing += 1
+                    planned.add(result)
+            return missing
         results: list[int] = []
         if encoding in {"wnaf3", "wnaf4"}:
             width = 3 if encoding == "wnaf3" else 4
@@ -638,6 +657,28 @@ class BinaryConstructionSolver:
                 results.append(accumulator)
         return results
 
+    @staticmethod
+    def _radix_prefix_values(value: int, base: int) -> list[int]:
+        """Return binary-built radix constants and Horner prefixes."""
+        digits: list[int] = []
+        remaining = value
+        while remaining:
+            remaining, digit = divmod(remaining, base)
+            digits.append(digit)
+        digits.reverse()
+        results = [1]
+        for constant in sorted({base, *digits}):
+            if constant > 1:
+                results.extend(BinaryConstructionSolver._encoded_prefix_values(constant, "binary"))
+        accumulator = digits[0]
+        for digit in digits[1:]:
+            accumulator *= base
+            results.append(accumulator)
+            if digit:
+                accumulator += digit
+                results.append(accumulator)
+        return results
+
     def _ensure_binary(self, value: int, encoding: str) -> int:
         """Construct an integer from one, reusing cached prefixes when possible."""
         existing_index = self._find(value)
@@ -649,6 +690,40 @@ class BinaryConstructionSolver:
                 if register_value is not None
             )
             self._one_index = self._write("/", seed_index, seed_index, 1)
+        if encoding.startswith("radix"):
+            base = int(encoding.removeprefix("radix"))
+            digits: list[int] = []
+            remaining = value
+            while remaining:
+                remaining, digit = divmod(remaining, base)
+                digits.append(digit)
+            digits.reverse()
+            self._ensure_radix_constants(base, digits)
+            accumulator = digits[0]
+            accumulator_index = self._find(accumulator)
+            if accumulator_index is None:
+                raise AssertionError("Radix digit is not present in the register basis")
+            for digit in digits[1:]:
+                product = accumulator * base
+                product_index = self._find(product)
+                if product_index is None:
+                    base_index = self._find(base)
+                    if base_index is None or product > self._value_limit:
+                        raise ValueError(f"Radix-{base} intermediate exceeds value_limit")
+                    product_index = self._write("*", accumulator_index, base_index, product)
+                accumulator = product
+                accumulator_index = product_index
+                if digit:
+                    result = accumulator + digit
+                    result_index = self._find(result)
+                    if result_index is None:
+                        digit_index = self._find(digit)
+                        if digit_index is None or result > self._value_limit:
+                            raise ValueError(f"Radix-{base} intermediate exceeds value_limit")
+                        result_index = self._write("+", accumulator_index, digit_index, result)
+                    accumulator = result
+                    accumulator_index = result_index
+            return accumulator_index
         if encoding == "binary":
             digits = [int(bit) for bit in bin(value)[2:]]
         elif encoding == "signed":
@@ -696,6 +771,15 @@ class BinaryConstructionSolver:
                 accumulator = adjusted
                 self._touch(accumulator_index)
         return accumulator_index
+
+    def _ensure_radix_constants(self, base: int, digits: list[int]) -> None:
+        """Build and preserve only the base and digit values used by this target."""
+        required = {1, base, *(digit for digit in digits if digit > 0)}
+        self._reserved_values.update(required)
+        for value in sorted(required):
+            if self._find(value) is None:
+                self._ensure_binary(value, "binary")
+        self._persistent_values.update(required)
 
     def _find(self, value: int | None) -> int | None:
         if value is None:
@@ -786,9 +870,9 @@ class AuthorialSynthesisSolver:
     def __init__(
         self,
         *,
-        reverse_depth: int = 30,
-        reverse_beam_width: int = 64,
-        constant_basis_limit: int = 10,
+        reverse_depth: int = 2,
+        reverse_beam_width: int = 16,
+        constant_basis_limit: int = 16,
     ) -> None:
         """Configure the deeper authored pass while preserving fallback searches."""
         if reverse_depth < 1 or reverse_beam_width < 1 or constant_basis_limit < 0:
@@ -800,7 +884,6 @@ class AuthorialSynthesisSolver:
     def solve(self, puzzle: Puzzle) -> list[Instruction]:
         """Return the shortest valid program generated by the available strategies."""
         baseline = BinaryConstructionSolver().solve(puzzle, use_shallow=False)
-        shallow = BinaryConstructionSolver().solve(puzzle, use_shallow=True)
         seed_limit = min(
             self._constant_basis_limit,
             puzzle.value_limit,
@@ -814,5 +897,5 @@ class AuthorialSynthesisSolver:
             use_shallow=True,
             seed_limit=seed_limit,
         )
-        return min((baseline, shallow, seeded), key=len)
+        return min((baseline, seeded), key=len)
 

@@ -107,7 +107,7 @@ class SolverTests(unittest.TestCase):
         target = 17 * factor
         puzzle = Puzzle("factored", (factor,), (target,), target)
         program = BinaryConstructionSolver().solve(puzzle)
-        self.assertEqual(len(program), 7)
+        self.assertLessEqual(len(program), 7)
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
 
     def test_solver_discovers_shallow_products_of_multiple_starts(self) -> None:
@@ -157,9 +157,26 @@ class SolverTests(unittest.TestCase):
         target = (1 << 40) - 1
         puzzle = Puzzle("signed-binary", (37,), (target,), 1 << 40)
         program = BinaryConstructionSolver().solve(puzzle)
-        self.assertLessEqual(len(program), 42)
-        self.assertIn("-", [instruction.operator for instruction in program])
+        self.assertLessEqual(len(program), 32)
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
+
+    def test_radix_encoding_uses_a_shared_small_integer_basis(self) -> None:
+        puzzle = Puzzle("radix-encoding", (37,), (123456789012345678,), 999999999999999999)
+        program = BinaryConstructionSolver().solve(puzzle)
+        result = simulate(puzzle, program)
+        self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
+        self.assertLessEqual(len(program), 39)
+
+    def test_radix_encoding_respects_a_full_register_file(self) -> None:
+        puzzle = Puzzle(
+            "radix-full-register-file",
+            tuple(range(1, 49)),
+            (123456789012345678,),
+            999999999999999999,
+        )
+        program = BinaryConstructionSolver().solve(puzzle)
+        result = simulate(puzzle, program)
+        self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
 
     def test_signed_binary_respects_tight_value_limit(self) -> None:
         target = (1 << 40) - 1

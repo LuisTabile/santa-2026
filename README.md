@@ -35,7 +35,9 @@ Some Kaggle datasets cited by recent notebooks returned HTTP 403 through KaggleH
 
 ### Authorial solver experiments (December 10, 2026)
 
-The authorial solver generates its programs from each puzzle's starting values and targets. It does not read public solution rows. It now compares positional construction, reusable small constants, a bounded expression dictionary, and backward anchor search. The 200-puzzle practice set scored **164,089 instructions** with reverse depth 5 and beam width 32, compared with 169,819 for the preceding seeded variant and 192,719 for the earlier authorial shallow solver. On the first 20 practice puzzles, a depth-30/width-64 reverse search scored **8,937** with a 10-constant basis, compared with 9,452 using 20 constants and 13,200 using 30. These are local practice measurements; the current depth-30 configuration has not yet been measured across all 1,000 scored puzzles and has not been submitted to Kaggle. The authorial result has **not** reached the 124,842 reference score.
+The authorial solver generates programs from puzzle inputs only and does not read public solution rows. Its positional constructor compares binary, signed-binary, windowed, and adaptive Horner encodings in bases 4, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, and 128. The best complete authorial generation so far scored **368,703 instructions** across all 1,000 scored puzzles and passed local replay validation. The earlier decimal-only generation scored 435,542. On the first 20 scored puzzles, the depth-2, width-16 reverse-search configuration with 16 reusable constants scored **7,127 instructions** with radices through 128, compared with 8,367 when capped at base 16. The depth-2 configuration capped at base 16 generated and validated all 200 practice programs at **75,841 instructions**, down from 164,089 in the preceding authorial version.
+
+The base-128 configuration is being evaluated across the complete scored set; its full-set run is not complete yet. The best fully validated authorial score recorded here is 368,703, so the solver has **not** reached the 124,842 reference score and has not been submitted to Kaggle. All reported authorial programs are synthesized from puzzle inputs and are independent of the public portfolio artifacts documented above.
 
 We also compared Georgy Mamarin's public frontier dataset (version 54) against an earlier candidate; it did not provide a shorter valid program. Public frontier scores are moving targets; this repository records the checked score and source snapshots, not a claim of leaderboard rank or global optimality.
 
@@ -49,7 +51,7 @@ For each target, the solver evaluates reusable constructions based on:
 
 It reuses cached register values, protects operands needed by a selected construction, and validates every generated program with a separate reference simulator before writing the submission CSV.
 
-The authorial strategy also preserves a configurable consecutive-constant basis and searches backward from each target using exact arithmetic inverses. Search depth, beam width, and basis size can be configured through `AuthorialSynthesisSolver`; the default deep pass uses depth 30, width 64, and 10 constants, while the two fallback passes retain the smaller default search budget.
+The authorial strategy also preserves a configurable consecutive-constant basis and searches backward from each target using exact arithmetic inverses. Search depth, beam width, and basis size can be configured through `AuthorialSynthesisSolver`; its current default uses depth 2, width 16, and 16 constants, and compares that pass with the positional constructor.
 
 ## Quick start
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .models import Instruction, Puzzle
@@ -17,6 +18,30 @@ class _Construction:
     offset: int | None = None
     offset_operator: str | None = None
     encoding: str = "binary"
+    expression: "_Expression | None" = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Expression:
+    """A shallow arithmetic expression over values already held in registers."""
+
+    value: int
+    operator: str | None = None
+    left: "_Expression | None" = None
+    right: "_Expression | None" = None
+    cost: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class _ReverseStep:
+    """One arithmetic operation viewed backward from a target value."""
+
+    result: int
+    predecessor: int
+    operator: str
+    left: int
+    right: int
+    anchor: _Expression
 
 
 class BinaryConstructionSolver:
@@ -29,8 +54,38 @@ class BinaryConstructionSolver:
     optimal addition-chain solver.
     """
 
-    def solve(self, puzzle: Puzzle) -> list[Instruction]:
-        """Return a legal program that covers all targets in ``puzzle``."""
+    def __init__(
+        self,
+        *,
+        reverse_depth: int = 5,
+        reverse_beam_width: int = 32,
+        initial_expression_cost: int = 3,
+    ) -> None:
+        """Configure bounded reverse search and the starting-value dictionary."""
+        if reverse_depth < 1 or reverse_beam_width < 1 or initial_expression_cost < 1:
+            raise ValueError("Search depth, beam width, and expression cost must be positive")
+        self._reverse_depth = reverse_depth
+        self._reverse_beam_width = reverse_beam_width
+        self._initial_expression_cost = initial_expression_cost
+
+    def solve(
+        self,
+        puzzle: Puzzle,
+        target_order: tuple[int, ...] | None = None,
+        use_shallow: bool = False,
+        seed_limit: int = 0,
+    ) -> list[Instruction]:
+        """Return a legal program that covers all targets in ``puzzle``.
+
+        ``target_order`` changes only the order in which required targets are
+        constructed. It must contain exactly the puzzle's targets; the resulting
+        instruction sequence is still checked by the reference simulator.
+        """
+        ordered_targets = puzzle.targets if target_order is None else target_order
+        if len(ordered_targets) != len(puzzle.targets) or set(ordered_targets) != set(
+            puzzle.targets
+        ):
+            raise ValueError("target_order must contain every puzzle target exactly once")
         self._registers: list[int | None] = list(puzzle.starting_values) + [
             None
         ] * (puzzle.registers - len(puzzle.starting_values))
@@ -38,8 +93,17 @@ class BinaryConstructionSolver:
         self._clock = 1
         self._instructions: list[Instruction] = []
         self._reserved_values: set[int] = set()
+        self._persistent_values: set[int] = set()
         self._value_limit = puzzle.value_limit
         self._encoding_cost_cache: dict[int, tuple[int, str]] = {}
+        if use_shallow:
+            self._start_anchor_expressions = self._build_value_expressions(
+                puzzle.starting_values,
+                max_cost=self._initial_expression_cost,
+            )
+            self._persistent_values.update(puzzle.starting_values)
+        else:
+            self._start_anchor_expressions = {}
 
         one_index = next(
             (index for index, value in enumerate(self._registers) if value == 1), None
@@ -47,17 +111,70 @@ class BinaryConstructionSolver:
         self._one_index = one_index
         if one_index is not None:
             self._touch(one_index)
+        available_seed_limit = puzzle.registers - len(puzzle.starting_values) - 2
+        if seed_limit < 0 or (
+            seed_limit and seed_limit > min(available_seed_limit, puzzle.value_limit)
+        ):
+            raise ValueError("seed_limit must leave at least two registers for working values")
+        if seed_limit:
+            self._seed_small_constants(seed_limit)
 
-        for target in puzzle.targets:
+        for target in ordered_targets:
             if self._find(target) is not None:
                 continue
             self._encoding_cost_cache.clear()
             construction = self._choose_construction(target)
+            expression = None
+            if use_shallow:
+                expression_pool = self._shallow_expression_pool()
+                expression = self._choose_shallow_expression(target, expression_pool)
+                best_cost = (
+                    expression.cost if expression is not None else construction.estimated_cost
+                )
+                if best_cost > 3:
+                    reverse_expression = self._find_anchor_chain(
+                        target,
+                        expression_pool,
+                        max_depth=self._reverse_depth,
+                        beam_width=self._reverse_beam_width,
+                        max_cost=construction.estimated_cost,
+                    )
+                    if reverse_expression is not None and (
+                        expression is None or reverse_expression.cost < expression.cost
+                    ):
+                        expression = reverse_expression
+            if expression is not None and expression.cost <= construction.estimated_cost:
+                construction = _Construction(
+                    expression.cost,
+                    target,
+                    expression=expression,
+                )
             self._reserved_values = {
                 value
                 for value in (construction.operand, construction.factor, construction.offset)
                 if value is not None
             }
+            if construction.expression is not None:
+                base_reserved_values = self._reserved_values.copy()
+                saved_registers = self._registers.copy()
+                saved_last_used = self._last_used.copy()
+                saved_clock = self._clock
+                saved_instructions = self._instructions.copy()
+                self._reserved_values = self._expression_leaves(
+                    construction.expression
+                )
+                operand_index = self._emit_expression(construction.expression)
+                if self._registers[operand_index] != target:
+                    raise AssertionError("Selected shallow expression missed its target")
+                emitted_cost = len(self._instructions) - len(saved_instructions)
+                self._reserved_values.clear()
+                if emitted_cost <= construction.estimated_cost:
+                    continue
+                self._registers = saved_registers
+                self._last_used = saved_last_used
+                self._clock = saved_clock
+                self._instructions = saved_instructions
+                self._reserved_values = base_reserved_values
             operand_index = self._ensure_binary(construction.operand, construction.encoding)
             if construction.factor is not None:
                 factor_index = self._find(construction.factor)
@@ -161,6 +278,296 @@ class BinaryConstructionSolver:
                             ),
                         )
         return best
+
+    def _seed_small_constants(self, limit: int) -> None:
+        """Build and retain a compact consecutive integer basis for reuse."""
+        self._persistent_values.update(
+            value for value in self._registers if value is not None and value <= limit
+        )
+        for value in range(1, limit + 1):
+            if self._find(value) is not None:
+                self._persistent_values.add(value)
+                continue
+            if value == 1:
+                seed_index = next(
+                    index for index, register_value in enumerate(self._registers)
+                    if register_value is not None
+                )
+                index = self._write("/", seed_index, seed_index, 1)
+                self._one_index = index
+            else:
+                previous_index = self._find(value - 1)
+                if previous_index is None or self._one_index is None:
+                    raise AssertionError("Small-constant chain lost a required value")
+                index = self._write("+", previous_index, self._one_index, value)
+            self._persistent_values.add(value)
+
+    def _shallow_expression_pool(self) -> dict[int, _Expression]:
+        """Create a value map containing register leaves and one-step results."""
+        return self._build_value_expressions(
+            value for value in self._registers if value is not None
+        )
+
+    def _build_value_expressions(
+        self, values: Iterable[int], *, max_cost: int = 1
+    ) -> dict[int, _Expression]:
+        """Map values to their cheapest expression up to a small operation budget."""
+        expressions = {value: _Expression(value) for value in values}
+        for cost in range(1, max_cost + 1):
+            candidates = sorted(expressions.values(), key=lambda item: item.value)
+            for index, left in enumerate(candidates):
+                for right in candidates[index:]:
+                    if left.cost + right.cost + 1 != cost:
+                        continue
+                    self._add_expression_nodes(expressions, "+", left, right, left.value + right.value)
+                    self._add_expression_nodes(expressions, "*", left, right, left.value * right.value)
+                    if left.value > right.value:
+                        self._add_expression_nodes(expressions, "-", left, right, left.value - right.value)
+                    elif right.value > left.value:
+                        self._add_expression_nodes(expressions, "-", right, left, right.value - left.value)
+                    if left.value % right.value == 0:
+                        self._add_expression_nodes(expressions, "/", left, right, left.value // right.value)
+                    if right.value % left.value == 0:
+                        self._add_expression_nodes(expressions, "/", right, left, right.value // left.value)
+        return expressions
+
+    def _add_expression_nodes(
+        self,
+        expressions: dict[int, _Expression],
+        operator: str,
+        left: _Expression,
+        right: _Expression,
+        value: int,
+    ) -> None:
+        """Store an expression tree when it improves a value's operation cost."""
+        cost = left.cost + right.cost + 1
+        if value <= 0 or value > self._value_limit:
+            return
+        current = expressions.get(value)
+        if current is not None and current.cost <= cost:
+            return
+        expressions[value] = _Expression(value, operator, left, right, cost)
+
+    def _choose_shallow_expression(
+        self, target: int, expressions: dict[int, _Expression]
+    ) -> _Expression | None:
+        """Find a target expression with at most one generated child per side.
+
+        The first layer enumerates legal operations over the currently cached
+        values. A second operation combines any two leaves or first-layer values
+        to reach the target. This bounded arithmetic grammar can discover short
+        products and quotients that a positional encoding would otherwise build
+        digit by digit.
+        """
+        best: _Expression | None = None
+        pool_values = sorted(expressions)
+        for left_value in pool_values:
+            candidates: list[tuple[str, int, int]] = []
+            if target > left_value:
+                candidates.append(("+", left_value, target - left_value))
+            if left_value > target:
+                candidates.append(("-", left_value, left_value - target))
+            candidates.append(("-", target + left_value, left_value))
+            if target % left_value == 0:
+                candidates.append(("*", left_value, target // left_value))
+            if left_value % target == 0:
+                candidates.append(("/", left_value, left_value // target))
+            if target * left_value <= self._value_limit:
+                candidates.append(("/", target * left_value, left_value))
+
+            for operator, first_value, right_value in candidates:
+                left = expressions.get(first_value)
+                right = expressions.get(right_value)
+                if left is None or right is None:
+                    continue
+                if operator == "+" and first_value + right_value != target:
+                    continue
+                if operator == "-" and first_value - right_value != target:
+                    continue
+                if operator == "*" and first_value * right_value != target:
+                    continue
+                if operator == "/" and (
+                    first_value % right_value or first_value // right_value != target
+                ):
+                    continue
+                cost = left.cost + right.cost + 1
+                if cost <= 1 or (best is not None and cost >= best.cost):
+                    continue
+                best = _Expression(target, operator, left, right, cost)
+        return best
+
+    def _find_anchor_chain(
+        self,
+        target: int,
+        expressions: dict[int, _Expression],
+        *,
+        max_depth: int,
+        beam_width: int,
+        max_cost: int,
+    ) -> _Expression | None:
+        """Search backward from a target for a short chain ending in a register.
+
+        Each reverse edge removes one legal operation whose other operand is a
+        value currently held in a register. A narrow, deterministic beam limits
+        the search while preserving candidate residues near the magnitude of
+        available anchors.
+        """
+        anchor_expressions = {
+            value: expression
+            for value, expression in expressions.items()
+            if expression.cost == 0
+        }
+        current_values = set(anchor_expressions)
+        for expression in self._start_anchor_expressions.values():
+            if expression.cost != 1:
+                continue
+            if not self._expression_leaves(expression) <= current_values:
+                continue
+            current = anchor_expressions.get(expression.value)
+            if current is None or expression.cost < current.cost:
+                anchor_expressions[expression.value] = expression
+        anchors = tuple(
+            sorted(
+                anchor_expressions.values(),
+                key=lambda expression: (expression.cost, expression.value),
+            )
+        )
+        if not anchors:
+            return None
+        frontier: list[tuple[int, tuple[_ReverseStep, ...]]] = [(target, ())]
+        visited = {target}
+
+        for depth in range(1, max_depth + 1):
+            next_states: dict[int, tuple[_ReverseStep, ...]] = {}
+            completed: list[_Expression] = []
+            for value, path in frontier:
+                for step in self._reverse_steps(value, anchors):
+                    predecessor = step.predecessor
+                    if predecessor in visited:
+                        continue
+                    candidate_path = path + (step,)
+                    base = expressions.get(predecessor)
+                    start_base = self._start_anchor_expressions.get(predecessor)
+                    if base is None or (
+                        start_base is not None
+                        and start_base.cost < base.cost
+                        and self._expression_leaves(start_base) <= current_values
+                    ):
+                        base = start_base
+                    if base is not None:
+                        if not self._expression_leaves(base) <= current_values:
+                            continue
+                        result = self._build_reverse_expression(base, candidate_path)
+                        if result.cost < max_cost:
+                            completed.append(result)
+                        continue
+                    next_states.setdefault(predecessor, candidate_path)
+
+            if completed:
+                return min(completed, key=lambda item: (item.cost, item.value))
+            if not next_states:
+                return None
+
+            ranked = sorted(
+                next_states.items(),
+                key=lambda item: self._inverse_rank(
+                    item[0], tuple(anchor.value for anchor in anchors)
+                ),
+            )[:beam_width]
+            frontier = ranked
+            visited.update(value for value, _ in ranked)
+        return None
+
+    def _reverse_steps(
+        self, value: int, anchors: tuple[_Expression, ...]
+    ) -> list[_ReverseStep]:
+        """Enumerate exact, positive predecessors using current register values."""
+        steps: list[_ReverseStep] = []
+        for anchor in anchors:
+            anchor_value = anchor.value
+            if value > anchor_value:
+                steps.append(_ReverseStep(value, value - anchor_value, "+", value - anchor_value, anchor_value, anchor))
+            steps.append(_ReverseStep(value, value + anchor_value, "-", value + anchor_value, anchor_value, anchor))
+            if anchor_value > value:
+                steps.append(_ReverseStep(value, anchor_value - value, "-", anchor_value, anchor_value - value, anchor))
+            if value % anchor_value == 0:
+                predecessor = value // anchor_value
+                steps.append(_ReverseStep(value, predecessor, "*", predecessor, anchor_value, anchor))
+            predecessor = value * anchor_value
+            if predecessor <= self._value_limit:
+                steps.append(_ReverseStep(value, predecessor, "/", predecessor, anchor_value, anchor))
+            if anchor_value % value == 0:
+                predecessor = anchor_value // value
+                steps.append(_ReverseStep(value, predecessor, "/", anchor_value, predecessor, anchor))
+        return [step for step in steps if 0 < step.predecessor <= self._value_limit]
+
+    @staticmethod
+    def _inverse_rank(value: int, anchors: tuple[int, ...]) -> tuple[float, int, int]:
+        """Estimate whether a predecessor is easy to reach from an anchor."""
+        value_bits = value.bit_length()
+        magnitude_gap = min(abs(value_bits - anchor.bit_length()) for anchor in anchors)
+        sparse_digit_penalty = min(value.bit_count(), 16) / 16
+        return (magnitude_gap + sparse_digit_penalty, value_bits, value)
+
+    @staticmethod
+    def _build_reverse_expression(
+        base: _Expression, path: tuple[_ReverseStep, ...]
+    ) -> _Expression:
+        """Restore the forward expression from its reverse operation path."""
+        expression = base
+        for step in reversed(path):
+            if expression.value != step.predecessor:
+                raise AssertionError("Reverse-search path is not contiguous")
+            left = (
+                expression
+                if step.left == expression.value
+                else step.anchor
+                if step.left == step.anchor.value
+                else _Expression(step.left)
+            )
+            right = (
+                expression
+                if step.right == expression.value
+                else step.anchor
+                if step.right == step.anchor.value
+                else _Expression(step.right)
+            )
+            expression = _Expression(
+                step.result,
+                step.operator,
+                left,
+                right,
+                left.cost + right.cost + 1,
+            )
+        return expression
+
+    @staticmethod
+    def _expression_leaves(expression: _Expression) -> set[int]:
+        """Return register values that must remain available during emission."""
+        if expression.operator is None:
+            return {expression.value}
+        leaves: set[int] = set()
+        if expression.left is not None:
+            leaves.update(BinaryConstructionSolver._expression_leaves(expression.left))
+        if expression.right is not None:
+            leaves.update(BinaryConstructionSolver._expression_leaves(expression.right))
+        return leaves
+
+    def _emit_expression(self, expression: _Expression) -> int:
+        """Emit an expression tree while reusing leaves and prior results."""
+        existing = self._find(expression.value)
+        if existing is not None:
+            return existing
+        if expression.operator is None or expression.left is None or expression.right is None:
+            raise AssertionError("Expression leaf was not present in a register")
+        left_index = self._emit_expression(expression.left)
+        right_index = self._emit_expression(expression.right)
+        return self._write(
+            expression.operator,
+            left_index,
+            right_index,
+            expression.value,
+        )
 
     @staticmethod
     def _prefer(current: _Construction, candidate: _Construction) -> _Construction:
@@ -306,6 +713,11 @@ class BinaryConstructionSolver:
         protected.update(
             index
             for index, value in enumerate(self._registers)
+            if value in self._persistent_values
+        )
+        protected.update(
+            index
+            for index, value in enumerate(self._registers)
             if value in self._reserved_values
         )
         destination = next(
@@ -361,4 +773,44 @@ def _windowed_signed_binary_digits(value: int, width: int) -> list[int]:
         digits.append(digit)
         value //= 2
     return list(reversed(digits))
+
+
+class AuthorialSynthesisSolver:
+    """Select the shortest complete result from authored synthesis strategies.
+
+    Every pass constructs its program from puzzle inputs alone. The strategies
+    compare a positional baseline, a bounded arithmetic search, and a seeded
+    small-constant basis that may be reused across multiple targets.
+    """
+
+    def __init__(
+        self,
+        *,
+        reverse_depth: int = 30,
+        reverse_beam_width: int = 64,
+    ) -> None:
+        """Configure the deeper authored pass while preserving fallback searches."""
+        if reverse_depth < 1 or reverse_beam_width < 1:
+            raise ValueError("Search depth and beam width must be positive")
+        self._reverse_depth = reverse_depth
+        self._reverse_beam_width = reverse_beam_width
+
+    def solve(self, puzzle: Puzzle) -> list[Instruction]:
+        """Return the shortest valid program generated by the available strategies."""
+        baseline = BinaryConstructionSolver().solve(puzzle, use_shallow=False)
+        shallow = BinaryConstructionSolver().solve(puzzle, use_shallow=True)
+        seed_limit = min(
+            20,
+            puzzle.value_limit,
+            max(0, puzzle.registers - len(puzzle.starting_values) - 2),
+        )
+        seeded = BinaryConstructionSolver(
+            reverse_depth=self._reverse_depth,
+            reverse_beam_width=self._reverse_beam_width,
+        ).solve(
+            puzzle,
+            use_shallow=True,
+            seed_limit=seed_limit,
+        )
+        return min((baseline, shallow, seeded), key=len)
 

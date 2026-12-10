@@ -11,7 +11,11 @@ import unittest
 
 from santa_elf.models import Instruction, Puzzle, PuzzleError
 from santa_elf.simulator import ProgramError, simulate
-from santa_elf.solver import BinaryConstructionSolver, _windowed_signed_binary_digits
+from santa_elf.solver import (
+    AuthorialSynthesisSolver,
+    BinaryConstructionSolver,
+    _windowed_signed_binary_digits,
+)
 from santa_elf.submission import (
     load_puzzles,
     merge_candidate_portfolios,
@@ -105,6 +109,45 @@ class SolverTests(unittest.TestCase):
         program = BinaryConstructionSolver().solve(puzzle)
         self.assertEqual(len(program), 7)
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({target}))
+
+    def test_solver_discovers_shallow_products_of_multiple_starts(self) -> None:
+        puzzle = Puzzle("shallow-product", (2, 3, 5), (30,), 30)
+        program = BinaryConstructionSolver().solve(puzzle, use_shallow=True)
+        self.assertEqual(len(program), 2)
+        self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({30}))
+
+    def test_reverse_search_finds_a_short_multiplication_chain(self) -> None:
+        puzzle = Puzzle("reverse-chain", (2, 3), (162,), 162)
+        program = BinaryConstructionSolver().solve(puzzle, use_shallow=True)
+        self.assertLessEqual(len(program), 4)
+        self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({162}))
+
+    def test_seeded_constant_basis_covers_targets_and_preserves_registers(self) -> None:
+        puzzle = Puzzle("seeded-basis", (7,), (35, 49, 77), 100)
+        program = BinaryConstructionSolver().solve(
+            puzzle,
+            use_shallow=True,
+            seed_limit=12,
+        )
+        self.assertEqual(
+            simulate(puzzle, program).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
+    def test_authorial_solver_caps_seed_basis_at_value_limit(self) -> None:
+        puzzle = Puzzle("small-value-limit", (2, 3), (4, 6, 7), 7)
+        program = AuthorialSynthesisSolver().solve(puzzle)
+        self.assertEqual(
+            simulate(puzzle, program).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
+    def test_authorial_solver_keeps_the_shorter_complete_search_pass(self) -> None:
+        puzzle = Puzzle("strategy-selection", (2, 3, 5), (30,), 30)
+        baseline = BinaryConstructionSolver().solve(puzzle)
+        selected = AuthorialSynthesisSolver().solve(puzzle)
+        self.assertLessEqual(len(selected), len(baseline))
+        self.assertEqual(simulate(puzzle, selected).covered_targets, frozenset({30}))
 
     def test_signed_binary_representation_shortens_long_runs_of_ones(self) -> None:
         target = (1 << 40) - 1

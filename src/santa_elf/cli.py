@@ -6,7 +6,7 @@ import argparse
 
 from .models import PuzzleError
 from .simulator import ProgramError, simulate
-from .solver import BinaryConstructionSolver
+from .solver import AuthorialSynthesisSolver
 from .submission import (
     load_puzzles,
     load_program,
@@ -20,7 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Create the command-line parser."""
     parser = argparse.ArgumentParser(prog="santa-elf", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    solve = commands.add_parser("solve", help="Generate a baseline submission CSV")
+    solve = commands.add_parser("solve", help="Generate a solver-produced submission CSV")
     solve.add_argument("puzzles", help="Path to puzzles CSV")
     solve.add_argument("output", help="Destination submission CSV")
     validate = commands.add_parser("validate", help="Validate a submission CSV")
@@ -44,7 +44,7 @@ def main() -> int:
     try:
         puzzles = load_puzzles(args.puzzles)
         if args.command == "solve":
-            solver = BinaryConstructionSolver()
+            solver = AuthorialSynthesisSolver()
             rows = []
             score = 0
             for puzzle in puzzles:

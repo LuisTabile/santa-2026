@@ -33,6 +33,10 @@ We continued checking newer public portfolios against the 124,842-step submissio
 
 Some Kaggle datasets cited by recent notebooks returned HTTP 403 through KaggleHub in this environment; their outputs were not evaluated. All locally downloaded candidate files remain in ignored `artifacts/public_sources/` for reproducibility and are not committed.
 
+### Authorial solver experiments (December 10, 2026)
+
+The authorial solver generates its programs from each puzzle's starting values and targets. It does not read public solution rows. It now compares positional construction, reusable small constants, a bounded expression dictionary, and backward anchor search. The 200-puzzle practice set scored **164,089 instructions** with reverse depth 5 and beam width 32, compared with 169,819 for the preceding seeded variant and 192,719 for the earlier authorial shallow solver. On the first 20 practice puzzles, tuning the seeded reverse search to depth 30 and beam width 64 reduced the total from 16,649 to **9,450** instructions. Those are local practice measurements; the depth-30 configuration has not yet been measured across all 1,000 scored puzzles and has not been submitted to Kaggle. The authorial result has **not** reached the 124,842 reference score.
+
 We also compared Georgy Mamarin's public frontier dataset (version 54) against an earlier candidate; it did not provide a shorter valid program. Public frontier scores are moving targets; this repository records the checked score and source snapshots, not a claim of leaderboard rank or global optimality.
 
 ## Solver approach
@@ -44,6 +48,8 @@ For each target, the solver evaluates reusable constructions based on:
 - direct operations and factored forms using values already held in registers.
 
 It reuses cached register values, protects operands needed by a selected construction, and validates every generated program with a separate reference simulator before writing the submission CSV.
+
+The authorial strategy also preserves a small consecutive-constant basis and searches backward from each target using exact arithmetic inverses. Search depth and beam width can be configured through `AuthorialSynthesisSolver`; the default deep pass uses depth 30 and width 64, while the two fallback passes retain the smaller default search budget.
 
 ## Quick start
 

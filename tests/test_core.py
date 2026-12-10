@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
+import random
 import tempfile
 import unittest
 
@@ -93,6 +94,46 @@ class SolverTests(unittest.TestCase):
         result = simulate(puzzle, program)
         self.assertEqual(result.covered_targets, frozenset(targets))
         self.assertLessEqual(len(program), 4096)
+
+    def test_solver_covers_deterministically_generated_arithmetic_puzzles(self) -> None:
+        generator = random.Random(20261209)
+        solver = BinaryConstructionSolver()
+        for case_number in range(40):
+            starting_values = [generator.randint(2, 5000) for _ in range(generator.randint(1, 6))]
+            value_limit = generator.randint(100_000, 10**12)
+            available = starting_values[:]
+            targets: set[int] = set()
+            for _ in range(8):
+                left = generator.choice(available)
+                right = generator.choice(available)
+                operation = generator.choice(("+", "-", "*", "/"))
+                if operation == "+":
+                    result = left + right
+                elif operation == "-":
+                    if left <= right:
+                        continue
+                    result = left - right
+                elif operation == "*":
+                    result = left * right
+                else:
+                    if left % right:
+                        continue
+                    result = left // right
+                if 0 < result <= value_limit:
+                    available.append(result)
+                    targets.add(result)
+
+            if not targets:
+                targets.add(generator.randint(1, 10_000))
+            puzzle = Puzzle(
+                f"generated_{case_number:03d}",
+                tuple(starting_values),
+                tuple(sorted(targets)),
+                value_limit,
+            )
+            with self.subTest(puzzle=puzzle.puzzle_id):
+                result = simulate(puzzle, solver.solve(puzzle))
+                self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
 
 
 class DataAndSubmissionTests(unittest.TestCase):

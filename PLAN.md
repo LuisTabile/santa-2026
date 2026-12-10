@@ -25,7 +25,7 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 
 ## Verification evidence
 
-- 33 tests pass with `python -m unittest discover -s tests -v`.
+- 34 tests pass with `python -m unittest discover -s tests -v`.
 - The solver produced and validated programs for all 1,000 scored puzzle IDs.
 - The scored programs total 946,817 instructions, 36.5% fewer than the 1,490,379-instruction Kaggle sample.
 - The largest scored program has 2,127 instructions and a 30,518-byte program cell, below the competition limits.

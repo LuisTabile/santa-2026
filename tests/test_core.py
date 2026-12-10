@@ -178,6 +178,29 @@ class SolverTests(unittest.TestCase):
         result = simulate(puzzle, program)
         self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
 
+    def test_radix_basis_pressure_preserves_selected_factor(self) -> None:
+        puzzle = Puzzle(
+            "radix-basis-pressure",
+            (830, 1904),
+            (
+                108176285799474717, 184214268681527056, 217247938914566294,
+                226327842261037006, 254112231700580560, 290256004238004588,
+                342140153177356792, 357488192127062212, 364792805384386103,
+                470110201235053451, 487514943650889516, 498525623348411127,
+                516589658757675194, 519611922740060576, 530343383693386980,
+                585261126488071592, 699341584341353069, 713666845060745672,
+                743870549039372527, 753435644193058422, 758823548023326740,
+                767083107822340739, 802083780001388001, 810404825638964813,
+                832495138844609758, 833657535167426546, 862397118918956028,
+                877669081474530292, 907005435568078160, 935031812633797847,
+                979198807011467977,
+            ),
+            996748373795789063,
+        )
+        program = AuthorialSynthesisSolver().solve(puzzle)
+        result = simulate(puzzle, program)
+        self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
+
     def test_signed_binary_respects_tight_value_limit(self) -> None:
         target = (1 << 40) - 1
         puzzle = Puzzle("tight-limit", (37,), (target,), target)

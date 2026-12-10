@@ -810,7 +810,23 @@ class BinaryConstructionSolver:
         if destination is None:
             candidates = [index for index in range(len(self._registers)) if index not in protected]
             if not candidates:
-                candidates = [index for index in range(len(self._registers)) if index not in {self._one_index}]
+                non_evictable = {self._one_index}
+                non_evictable.update(
+                    index
+                    for index, value in enumerate(self._registers)
+                    if value in self._reserved_values
+                )
+                candidates = [
+                    index for index in range(len(self._registers))
+                    if index not in non_evictable
+                ]
+            if not candidates:
+                candidates = [
+                    index for index in range(len(self._registers))
+                    if index not in {self._one_index, source_a, source_b}
+                ]
+            if not candidates:
+                candidates = [index for index in range(len(self._registers)) if index != self._one_index]
             destination = min(candidates, key=lambda index: self._last_used[index])
 
         self._instructions.append(Instruction(operator, source_a, source_b, destination))

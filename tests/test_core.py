@@ -11,7 +11,7 @@ import unittest
 
 from santa_elf.models import Instruction, Puzzle, PuzzleError
 from santa_elf.simulator import ProgramError, simulate
-from santa_elf.solver import BinaryConstructionSolver
+from santa_elf.solver import BinaryConstructionSolver, _windowed_signed_binary_digits
 from santa_elf.submission import load_puzzles, validate_submission, write_submission
 
 
@@ -54,6 +54,26 @@ class SimulatorTests(unittest.TestCase):
 
 
 class SolverTests(unittest.TestCase):
+    def test_windowed_signed_binary_digits_reconstruct_values(self) -> None:
+        for width in (3, 4):
+            max_digit = 1 << (width - 1)
+            for value in range(1, 2049):
+                digits = _windowed_signed_binary_digits(value, width)
+                reconstructed = sum(
+                    digit << (len(digits) - index - 1)
+                    for index, digit in enumerate(digits)
+                )
+                with self.subTest(width=width, value=value):
+                    self.assertEqual(reconstructed, value)
+                    self.assertTrue(all(
+                        digit == 0 or abs(digit) < max_digit and abs(digit) % 2 == 1
+                        for digit in digits
+                    ))
+                    self.assertTrue(all(
+                        not (left and right)
+                        for left, right in zip(digits, digits[1:])
+                    ))
+
     def test_binary_solver_covers_targets_with_valid_instructions(self) -> None:
         cases = [
             Puzzle("small", (3,), (1, 2, 5, 8), 8),

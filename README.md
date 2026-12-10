@@ -10,23 +10,23 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The signed-digit solver was replayed and validated against all 1,000 scored puzzles and compared with Kaggle's provided sample submission. Kaggle received the submission and assigned a public score of **1,054,594**.
+The windowed signed-digit solver was replayed and validated against all 1,000 scored puzzles, compared with Kaggle's provided sample, and submitted successfully. Kaggle assigned the current submission a public score of **946,817**.
 
 | Measure | Official sample | This solver |
 |---|---:|---:|
-| Total instructions | 1,490,379 | **1,054,594** |
+| Total instructions | 1,490,379 | **946,817** |
 | Valid programs | 1,000 | 1,000 |
-| Maximum instructions per program | 2,873 | 2,532 / 4,096 allowed |
-| Maximum program-cell size | — | 35,959 / 131,072 bytes allowed |
+| Maximum instructions per program | 2,873 | 2,127 / 4,096 allowed |
+| Maximum program-cell size | — | 30,518 / 131,072 bytes allowed |
 
-This solver uses 435,785 fewer instructions than the sample, a 29.2% reduction. It is a deterministic heuristic, not a proof of optimality or a guarantee of overall leaderboard placement. See [the evaluation report](docs/baseline-evaluation.md) for practice-set results and reproduction details.
+This solver uses 543,562 fewer instructions than the sample, a 36.5% reduction. It is a deterministic heuristic, not a proof of optimality or a guarantee of overall leaderboard placement. See [the evaluation report](docs/baseline-evaluation.md) for practice-set results and reproduction details.
 
 ## Solver approach
 
 For each target, the solver evaluates reusable constructions based on:
 
 - ordinary binary prefixes;
-- non-adjacent signed-binary digits, when all intermediate values remain within the puzzle's limit;
+- non-adjacent signed-binary digits with widths 2–4, when all intermediate values remain within the puzzle's limit;
 - direct operations and factored forms using values already held in registers.
 
 It reuses cached register values, protects operands needed by a selected construction, and validates every generated program with a separate reference simulator before writing the submission CSV.

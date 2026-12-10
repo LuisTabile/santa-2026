@@ -39,6 +39,7 @@ class BinaryConstructionSolver:
         self._instructions: list[Instruction] = []
         self._reserved_values: set[int] = set()
         self._value_limit = puzzle.value_limit
+        self._encoding_cost_cache: dict[int, tuple[int, str]] = {}
 
         one_index = next(
             (index for index, value in enumerate(self._registers) if value == 1), None
@@ -50,6 +51,7 @@ class BinaryConstructionSolver:
         for target in puzzle.targets:
             if self._find(target) is not None:
                 continue
+            self._encoding_cost_cache.clear()
             construction = self._choose_construction(target)
             self._reserved_values = {
                 value
@@ -167,12 +169,17 @@ class BinaryConstructionSolver:
         return current
 
     def _best_binary_encoding(self, value: int) -> tuple[int, str]:
-        """Choose the cheaper legal binary or signed-digit construction."""
-        ordinary = self._binary_missing_count(value, "binary")
-        signed = self._binary_missing_count(value, "signed")
-        if signed < ordinary:
-            return signed, "signed"
-        return ordinary, "binary"
+        """Choose the cheapest legal binary or windowed signed-digit encoding."""
+        cached = self._encoding_cost_cache.get(value)
+        if cached is not None:
+            return cached
+        candidates = (
+            (self._binary_missing_count(value, encoding), encoding)
+            for encoding in ("binary", "signed", "wnaf3", "wnaf4")
+        )
+        result = min(candidates)
+        self._encoding_cost_cache[value] = result
+        return result
 
     def _binary_missing_count(self, value: int, encoding: str) -> int:
         """Estimate operations for an encoding, rejecting over-limit intermediates."""
@@ -181,7 +188,14 @@ class BinaryConstructionSolver:
         known = {register_value for register_value in self._registers if register_value is not None}
         if value in known:
             return 0
-        results = self._encoded_prefix_values(value, encoding)
+        results: list[int] = []
+        if encoding in {"wnaf3", "wnaf4"}:
+            width = 3 if encoding == "wnaf3" else 4
+            digits = _windowed_signed_binary_digits(value, width)
+            magnitudes = sorted({abs(digit) for digit in digits if abs(digit) > 1})
+            for magnitude in magnitudes:
+                results.extend(self._encoded_prefix_values(magnitude, "binary"))
+        results.extend(self._encoded_prefix_values(value, encoding))
         if any(result <= 0 or result > self._value_limit for result in results):
             return 10**9
         planned = set(known)
@@ -204,16 +218,16 @@ class BinaryConstructionSolver:
             digits = [int(bit) for bit in bin(value)[3:]]
         elif encoding == "signed":
             digits = _signed_binary_digits(value)[1:]
+        elif encoding in {"wnaf3", "wnaf4"}:
+            width = 3 if encoding == "wnaf3" else 4
+            digits = _windowed_signed_binary_digits(value, width)[1:]
         else:
             raise ValueError(f"Unknown integer encoding: {encoding}")
         for digit in digits:
             accumulator *= 2
             results.append(accumulator)
-            if digit == 1:
-                accumulator += 1
-                results.append(accumulator)
-            elif digit == -1:
-                accumulator -= 1
+            if digit:
+                accumulator += digit
                 results.append(accumulator)
         return results
 
@@ -228,15 +242,24 @@ class BinaryConstructionSolver:
                 if register_value is not None
             )
             self._one_index = self._write("/", seed_index, seed_index, 1)
-        accumulator_index = self._one_index
-        accumulator = 1
         if encoding == "binary":
-            digits = [int(bit) for bit in bin(value)[3:]]
+            digits = [int(bit) for bit in bin(value)[2:]]
         elif encoding == "signed":
-            digits = _signed_binary_digits(value)[1:]
+            digits = _signed_binary_digits(value)
+        elif encoding in {"wnaf3", "wnaf4"}:
+            width = 3 if encoding == "wnaf3" else 4
+            digits = _windowed_signed_binary_digits(value, width)
+            magnitudes = sorted({abs(digit) for digit in digits if abs(digit) > 1})
+            self._reserved_values.update(magnitudes)
+            for magnitude in magnitudes:
+                self._ensure_binary(magnitude, "binary")
         else:
             raise ValueError(f"Unknown integer encoding: {encoding}")
-        for digit in digits:
+        accumulator = digits[0]
+        accumulator_index = self._find(abs(accumulator))
+        if accumulator_index is None:
+            raise AssertionError("The leading signed digit was not prepared")
+        for digit in digits[1:]:
             doubled = accumulator * 2
             doubled_index = self._find(doubled)
             if doubled_index is None:
@@ -249,16 +272,16 @@ class BinaryConstructionSolver:
             accumulator = doubled
             self._touch(accumulator_index)
 
-            if digit in (-1, 1):
+            if digit:
                 adjusted = accumulator + digit
                 adjusted_index = self._find(adjusted)
                 if adjusted_index is None:
                     if adjusted <= 0 or adjusted > self._value_limit:
                         raise ValueError("Selected integer encoding exceeds value_limit")
                     incremented_index = self._write(
-                        "+" if digit == 1 else "-",
+                        "+" if digit > 0 else "-",
                         accumulator_index,
-                        self._one_index,
+                        self._find(abs(digit)),
                         adjusted,
                     )
                     adjusted_index = incremented_index
@@ -313,6 +336,28 @@ def _signed_binary_digits(value: int) -> list[int]:
         else:
             digit = 2 - value % 4
             value -= digit
+        digits.append(digit)
+        value //= 2
+    return list(reversed(digits))
+
+
+def _windowed_signed_binary_digits(value: int, width: int) -> list[int]:
+    """Return a width-w non-adjacent signed-binary representation."""
+    if value <= 0:
+        raise ValueError("Windowed signed-binary encoding requires a positive value")
+    if width < 2:
+        raise ValueError("Window width must be at least two")
+    digits: list[int] = []
+    modulus = 1 << width
+    midpoint = 1 << (width - 1)
+    while value:
+        if value & 1:
+            digit = value % modulus
+            if digit >= midpoint:
+                digit -= modulus
+            value -= digit
+        else:
+            digit = 0
         digits.append(digit)
         value //= 2
     return list(reversed(digits))

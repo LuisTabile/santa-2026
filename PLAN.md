@@ -18,18 +18,18 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 1. A Python package with validated puzzle and instruction models, a reference simulator, solver strategies, CSV generation, and a command-line interface.
 2. A deterministic heuristic combining direct operations, reusable register values, binary and signed-binary representations, and factored constructions.
 3. An independent validator for all competition arithmetic, coverage, schema, identity, and size requirements.
-4. Unit tests for arithmetic edge cases, malformed inputs, register reuse, solver behavior, randomized puzzles, and CSV round trips.
+4. Unit tests for arithmetic edge cases, malformed inputs, register reuse, solver behavior, randomized puzzles, signed-window representations, and CSV round trips.
 5. Full-dataset evaluation against Kaggle's sample submission and the 200-puzzle practice set.
 6. English-language setup, methodology, and benchmark documentation.
 
 ## Verification evidence
 
-- 22 tests pass with `python -m unittest discover -s tests -v`.
+- 23 tests pass with `python -m unittest discover -s tests -v`.
 - The solver produced and validated programs for all 1,000 scored puzzle IDs.
-- The scored programs total 1,054,594 instructions, 29.2% fewer than the 1,490,379-instruction Kaggle sample.
-- The largest scored program has 2,532 instructions and a 35,959-byte program cell, below the competition limits.
+- The scored programs total 946,817 instructions, 36.5% fewer than the 1,490,379-instruction Kaggle sample.
+- The largest scored program has 2,127 instructions and a 30,518-byte program cell, below the competition limits.
 - All 200 practice puzzles also pass validation; family-level results are recorded in [the evaluation report](docs/baseline-evaluation.md).
-- Kaggle successfully received the scored submission and reported a public score of 1,054,594.
+- Kaggle successfully received the windowed signed-digit submission and reported a public score of 946,817, improving on the previous 1,054,594 submission.
 
 ## Reproduction
 

@@ -153,6 +153,20 @@ class SolverTests(unittest.TestCase):
         self.assertLessEqual(len(selected), len(baseline))
         self.assertEqual(simulate(puzzle, selected).covered_targets, frozenset({30}))
 
+    def test_authorial_solver_compares_seed_basis_sizes(self) -> None:
+        puzzle = Puzzle("basis-selection", (3, 7), (35, 77, 105), 200)
+        selected = AuthorialSynthesisSolver(constant_basis_limit=32).solve(puzzle)
+        for seed_limit in (16, 32):
+            candidate = BinaryConstructionSolver(
+                reverse_depth=2,
+                reverse_beam_width=16,
+            ).solve(puzzle, use_shallow=True, seed_limit=seed_limit)
+            self.assertLessEqual(len(selected), len(candidate))
+        self.assertEqual(
+            simulate(puzzle, selected).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
     def test_signed_binary_representation_shortens_long_runs_of_ones(self) -> None:
         target = (1 << 40) - 1
         puzzle = Puzzle("signed-binary", (37,), (target,), 1 << 40)

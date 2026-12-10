@@ -21,6 +21,7 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 4. Unit tests for arithmetic edge cases, malformed inputs, register reuse, solver behavior, randomized puzzles, signed-window representations, and CSV round trips.
 5. Full-dataset evaluation against Kaggle's sample submission and the 200-puzzle practice set.
 6. English-language setup, methodology, and benchmark documentation.
+7. A portfolio merger that replays public candidate programs against local puzzles and selects the shortest valid candidate per puzzle.
 
 ## Verification evidence
 
@@ -30,6 +31,8 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 - The largest scored program has 2,127 instructions and a 30,518-byte program cell, below the competition limits.
 - All 200 practice puzzles also pass validation; family-level results are recorded in [the evaluation report](docs/baseline-evaluation.md).
 - Kaggle successfully received the windowed signed-digit submission and reported a public score of 946,817, improving on the previous 1,054,594 submission.
+- The Apache-2.0 Asterios Panoras portfolio snapshot (version 597, December 4, 2026) merges with the local baseline to 125,213 instructions. All 1,000 resulting programs pass the local reference simulator. Kaggle submission is pending.
+- Third-party source attribution and license details are recorded in [THIRD_PARTY.md](THIRD_PARTY.md); portfolio data and generated submissions remain excluded from Git.
 
 ## Reproduction
 

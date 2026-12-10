@@ -21,6 +21,10 @@ The windowed signed-digit solver was replayed and validated against all 1,000 sc
 
 This solver uses 543,562 fewer instructions than the sample, a 36.5% reduction. It is a deterministic heuristic, not a proof of optimality or a guarantee of overall leaderboard placement. See [the evaluation report](docs/baseline-evaluation.md) for practice-set results and reproduction details.
 
+### Verified public portfolio merge
+
+The project also supports selecting the shortest independently replayed program per puzzle from public portfolios. The December 4, 2026 snapshot of Asterios Panoras's Apache-2.0 dataset produced **125,213 instructions** across all 1,000 scored puzzles when merged with the local baseline. Every selected program passed this repository's simulator and submission validator. The downloaded portfolio and generated CSV remain local under ignored `artifacts/`; attribution and license details are in [THIRD_PARTY.md](THIRD_PARTY.md). This score is a locally calculated instruction total; submit the artifact to Kaggle to obtain a Kaggle score.
+
 ## Solver approach
 
 For each target, the solver evaluates reusable constructions based on:
@@ -47,6 +51,13 @@ Generate and validate the scored submission:
 ```powershell
 python -m santa_elf solve data/puzzles.csv artifacts/submission.csv
 python -m santa_elf validate data/puzzles.csv artifacts/submission.csv
+```
+
+Merge one or more public portfolio CSVs with a validated baseline. Portfolio files must include `id` and `program` columns; invalid candidates are ignored, and the shortest valid program wins per puzzle:
+
+```powershell
+python -m santa_elf merge data/puzzles.csv artifacts/merged.csv artifacts/public_sources/asterios-v597/best_programs.csv --baseline artifacts/windowed-submission.csv
+python -m santa_elf validate data/puzzles.csv artifacts/merged.csv
 ```
 
 The validator checks the exact submission columns and puzzle IDs, parses every instruction, replays all arithmetic, verifies target coverage, and enforces register, instruction-count, value, and CSV-cell-size limits. It reports the aggregate instruction count used by the competition metric.

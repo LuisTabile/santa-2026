@@ -105,3 +105,66 @@ def validate_submission(
         raise PuzzleError(f"Submission is missing {len(missing_ids)} puzzle IDs")
     return results, score
 
+
+def merge_candidate_portfolios(
+    puzzles: Iterable[Puzzle],
+    portfolio_paths: Iterable[str | Path],
+    output_path: str | Path,
+    baseline_path: str | Path | None = None,
+) -> tuple[int, int]:
+    """Select the shortest replay-valid program per puzzle from public portfolios.
+
+    Portfolio CSVs must contain ``id`` and ``program`` columns. Invalid candidate
+    rows are ignored; every selected candidate is replayed against the local puzzle.
+    If a baseline is provided, its validated program is included in the competition.
+    Returns the merged instruction score and number of selected external programs.
+    """
+    puzzle_list = list(puzzles)
+    by_id = {puzzle.puzzle_id: puzzle for puzzle in puzzle_list}
+    selected: dict[str, list[Instruction]] = {}
+    if baseline_path is not None:
+        with _expanded_csv_field_limit():
+            with Path(baseline_path).open("r", encoding="utf-8-sig", newline="") as stream:
+                reader = csv.DictReader(stream)
+                if reader.fieldnames != list(SUBMISSION_COLUMNS):
+                    raise PuzzleError("Baseline columns must be exactly 'id,program'")
+                for row in reader:
+                    puzzle_id = row["id"]
+                    if puzzle_id not in by_id or puzzle_id in selected:
+                        raise PuzzleError(f"Unexpected or duplicate baseline puzzle ID: {puzzle_id}")
+                    program = load_program(row["program"])
+                    simulate(by_id[puzzle_id], program)
+                    selected[puzzle_id] = program
+
+    external_ids: set[str] = set()
+    for portfolio_path in portfolio_paths:
+        with _expanded_csv_field_limit():
+            with Path(portfolio_path).open("r", encoding="utf-8-sig", newline="") as stream:
+                reader = csv.DictReader(stream)
+                if reader.fieldnames is None or not {"id", "program"}.issubset(reader.fieldnames):
+                    raise PuzzleError(f"Portfolio {portfolio_path} must include id and program columns")
+                for row in reader:
+                    puzzle_id = row["id"]
+                    puzzle = by_id.get(puzzle_id)
+                    if puzzle is None:
+                        continue
+                    try:
+                        candidate = load_program(row["program"])
+                        simulate(puzzle, candidate)
+                    except (PuzzleError, ProgramError):
+                        continue
+                    current = selected.get(puzzle_id)
+                    if current is None or len(candidate) < len(current):
+                        selected[puzzle_id] = candidate
+                        external_ids.add(puzzle_id)
+
+    missing_ids = set(by_id).difference(selected)
+    if missing_ids:
+        raise PuzzleError(f"No valid program found for {len(missing_ids)} puzzles")
+    write_submission(
+        output_path,
+        ((puzzle.puzzle_id, selected[puzzle.puzzle_id]) for puzzle in puzzle_list),
+    )
+    score = sum(len(program) for program in selected.values())
+    return score, len(external_ids)
+

@@ -12,7 +12,12 @@ import unittest
 from santa_elf.models import Instruction, Puzzle, PuzzleError
 from santa_elf.simulator import ProgramError, simulate
 from santa_elf.solver import BinaryConstructionSolver, _windowed_signed_binary_digits
-from santa_elf.submission import load_puzzles, validate_submission, write_submission
+from santa_elf.submission import (
+    load_puzzles,
+    merge_candidate_portfolios,
+    validate_submission,
+    write_submission,
+)
 
 
 class SimulatorTests(unittest.TestCase):
@@ -233,6 +238,36 @@ class DataAndSubmissionTests(unittest.TestCase):
                 writer.writerow([puzzle.puzzle_id, oversized_cell])
             with self.assertRaisesRegex(PuzzleError, "byte limit"):
                 validate_submission([puzzle], path)
+
+    def test_portfolio_merge_selects_shortest_valid_program(self) -> None:
+        puzzles = [Puzzle("p1", (2,), (4,), 4)]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            portfolio = root / "portfolio.csv"
+            with portfolio.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(["id", "instructions", "source", "program"])
+                writer.writerow(["p1", 2, "test", json.dumps([["+", 0, 0, 1], ["+", 0, 0, 2]], separators=(",", ":"))])
+                writer.writerow(["p1", 1, "test", json.dumps([["+", 0, 0, 2]], separators=(",", ":"))])
+                writer.writerow(["unknown", 0, "test", "[]"])
+            output = root / "merged.csv"
+            score, external_count = merge_candidate_portfolios(
+                puzzles, [portfolio], output
+            )
+            self.assertEqual((score, external_count), (1, 1))
+            results, validated_score = validate_submission(puzzles, output)
+            self.assertEqual(validated_score, 1)
+            self.assertEqual(results["p1"].covered_targets, frozenset({4}))
+
+    def test_portfolio_merge_rejects_uncovered_puzzles(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            portfolio = root / "portfolio.csv"
+            portfolio.write_text("id,program\np1,[]\n", encoding="utf-8")
+            with self.assertRaisesRegex(PuzzleError, "No valid program"):
+                merge_candidate_portfolios(
+                    [Puzzle("p1", (2,), (3,), 3)], [portfolio], root / "out.csv"
+                )
 
     def test_boolean_is_not_accepted_as_integer(self) -> None:
         with self.assertRaises(PuzzleError):

@@ -7,7 +7,13 @@ import argparse
 from .models import PuzzleError
 from .simulator import ProgramError, simulate
 from .solver import BinaryConstructionSolver
-from .submission import load_puzzles, load_program, validate_submission, write_submission
+from .submission import (
+    load_puzzles,
+    load_program,
+    merge_candidate_portfolios,
+    validate_submission,
+    write_submission,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -20,6 +26,11 @@ def build_parser() -> argparse.ArgumentParser:
     validate = commands.add_parser("validate", help="Validate a submission CSV")
     validate.add_argument("puzzles", help="Path to puzzles CSV")
     validate.add_argument("submission", help="Path to submission CSV")
+    merge = commands.add_parser("merge", help="Select the shortest verified portfolio programs")
+    merge.add_argument("puzzles", help="Puzzle CSV")
+    merge.add_argument("output", help="Destination submission CSV")
+    merge.add_argument("portfolios", nargs="+", help="Public portfolio CSV files")
+    merge.add_argument("--baseline", help="Optional validated submission CSV")
     replay = commands.add_parser("replay", help="Replay one JSON program against one puzzle CSV")
     replay.add_argument("puzzles", help="Puzzle CSV containing exactly the selected puzzle")
     replay.add_argument("puzzle_id", help="Puzzle ID to replay")
@@ -47,6 +58,15 @@ def main() -> int:
         if args.command == "validate":
             results, score = validate_submission(puzzles, args.submission)
             print(f"Validated {len(results)} programs; total instructions: {score}")
+            return 0
+        if args.command == "merge":
+            score, external_count = merge_candidate_portfolios(
+                puzzles, args.portfolios, args.output, args.baseline
+            )
+            print(
+                f"Wrote {len(puzzles)} verified programs ({score} instructions); "
+                f"selected external programs for {external_count} puzzles"
+            )
             return 0
         if args.command == "replay":
             selected = [puzzle for puzzle in puzzles if puzzle.puzzle_id == args.puzzle_id]

@@ -1,0 +1,125 @@
+"""Tests for puzzle parsing, arithmetic semantics, baseline solving, and CSV validation."""
+
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from santa_elf.models import Instruction, Puzzle, PuzzleError
+from santa_elf.simulator import ProgramError, simulate
+from santa_elf.solver import BinaryConstructionSolver
+from santa_elf.submission import load_puzzles, validate_submission, write_submission
+
+
+class SimulatorTests(unittest.TestCase):
+    def test_worked_example_covers_targets(self) -> None:
+        puzzle = Puzzle("example_0001", (3,), (1, 2, 5, 8), 9)
+        program = [Instruction("/", 0, 0, 1), Instruction("-", 0, 1, 2),
+                   Instruction("+", 0, 2, 3), Instruction("+", 0, 3, 4)]
+        result = simulate(puzzle, program)
+        self.assertEqual(result.covered_targets, frozenset({1, 2, 5, 8}))
+
+    def test_destination_can_overwrite_source(self) -> None:
+        puzzle = Puzzle("overwrite", (3,), (6,), 6)
+        result = simulate(puzzle, [Instruction("+", 0, 0, 0)])
+        self.assertEqual(result.final_registers[0], 6)
+
+    def test_initial_target_counts_without_instructions(self) -> None:
+        puzzle = Puzzle("initial", (2, 4), (2, 4), 4)
+        self.assertEqual(simulate(puzzle, []).instruction_count, 0)
+
+    def test_undefined_source_is_rejected(self) -> None:
+        puzzle = Puzzle("undefined", (2,), (3,), 3)
+        with self.assertRaisesRegex(ProgramError, "undefined"):
+            simulate(puzzle, [Instruction("+", 0, 1, 2)])
+
+    def test_subtraction_must_stay_positive(self) -> None:
+        puzzle = Puzzle("subtract", (2, 2), (1,), 2)
+        with self.assertRaisesRegex(ProgramError, "positive"):
+            simulate(puzzle, [Instruction("-", 0, 1, 2)])
+
+    def test_division_must_be_exact(self) -> None:
+        puzzle = Puzzle("divide", (3, 2), (1,), 3)
+        with self.assertRaisesRegex(ProgramError, "exact"):
+            simulate(puzzle, [Instruction("/", 0, 1, 2)])
+
+    def test_intermediate_value_limit_is_enforced(self) -> None:
+        puzzle = Puzzle("limit", (3,), (3,), 3)
+        with self.assertRaisesRegex(ProgramError, "value_limit"):
+            simulate(puzzle, [Instruction("+", 0, 0, 1)])
+
+
+class SolverTests(unittest.TestCase):
+    def test_binary_solver_covers_targets_with_valid_instructions(self) -> None:
+        cases = [
+            Puzzle("small", (3,), (1, 2, 5, 8), 8),
+            Puzzle("large", (7, 11), (1, 17, 255, 1024, 99999), 100000),
+            Puzzle("one", (19,), (1,), 19),
+            Puzzle("many_initial", tuple(range(1, 49)), (1, 7, 48), 48),
+        ]
+        solver = BinaryConstructionSolver()
+        for puzzle in cases:
+            with self.subTest(puzzle=puzzle.puzzle_id):
+                program = solver.solve(puzzle)
+                result = simulate(puzzle, program)
+                self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
+
+    def test_solver_is_deterministic(self) -> None:
+        puzzle = Puzzle("stable", (5,), (9, 27, 1000), 1000)
+        solver = BinaryConstructionSolver()
+        self.assertEqual(solver.solve(puzzle), solver.solve(puzzle))
+
+
+class DataAndSubmissionTests(unittest.TestCase):
+    def test_puzzle_csv_to_submission_round_trip(self) -> None:
+        puzzle = Puzzle("scored_0001", (3,), (1, 2, 5, 8), 9)
+        program = [Instruction("/", 0, 0, 1), Instruction("-", 0, 1, 2),
+                   Instruction("+", 0, 2, 3), Instruction("+", 0, 3, 4)]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            puzzles_path = root / "puzzles.csv"
+            with puzzles_path.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(["id", "starting_values", "targets", "value_limit", "registers"])
+                writer.writerow([puzzle.puzzle_id, json.dumps(puzzle.starting_values),
+                                 json.dumps(puzzle.targets), puzzle.value_limit, puzzle.registers])
+            loaded = load_puzzles(puzzles_path)
+            self.assertEqual(loaded, [puzzle])
+            submission_path = root / "submission.csv"
+            write_submission(submission_path, [(puzzle.puzzle_id, program)])
+            results, score = validate_submission(loaded, submission_path)
+            self.assertEqual(score, 4)
+            self.assertEqual(results[puzzle.puzzle_id].covered_targets, frozenset(puzzle.targets))
+
+    def test_duplicate_submission_ids_are_rejected(self) -> None:
+        puzzle = Puzzle("p1", (2,), (2,), 2)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "submission.csv"
+            path.write_text('id,program\np1,"[]"\np1,"[]"\n', encoding="utf-8")
+            with self.assertRaisesRegex(PuzzleError, "Duplicate"):
+                validate_submission([puzzle], path)
+
+    def test_missing_submission_ids_are_rejected(self) -> None:
+        puzzles = [Puzzle("p1", (2,), (2,), 2), Puzzle("p2", (3,), (3,), 3)]
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "submission.csv"
+            path.write_text('id,program\np1,"[]"\n', encoding="utf-8")
+            with self.assertRaisesRegex(PuzzleError, "missing"):
+                validate_submission(puzzles, path)
+
+    def test_instruction_shape_and_register_indices_are_validated(self) -> None:
+        with self.assertRaises(PuzzleError):
+            Instruction.from_json_value(["+", 0, 1])
+        with self.assertRaises(PuzzleError):
+            Instruction("+", 0, 48, 1)
+
+    def test_boolean_is_not_accepted_as_integer(self) -> None:
+        with self.assertRaises(PuzzleError):
+            Puzzle("bool", (True,), (1,), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

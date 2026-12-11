@@ -92,6 +92,7 @@ class BinaryConstructionSolver:
         use_shallow: bool = False,
         seed_limit: int = 0,
         shared_factor_limit: int = 0,
+        dynamic_order: bool = False,
     ) -> list[Instruction]:
         """Return a legal program that covers all targets in ``puzzle``.
 
@@ -142,16 +143,41 @@ class BinaryConstructionSolver:
             raise ValueError("shared_factor_limit must be nonnegative")
         if shared_factor_limit:
             self._seed_shared_target_factors(ordered_targets, shared_factor_limit)
+        target_prefix_counts = {
+            target: self._future_prefix_use_counts((target,), self._value_limit)
+            for target in ordered_targets
+        } if self._preserve_future_values and dynamic_order else {}
+        remaining_future_counts: Counter[int] = Counter()
+        if dynamic_order and self._preserve_future_values:
+            for counts in target_prefix_counts.values():
+                remaining_future_counts.update(counts)
         if self._preserve_future_values:
-            self._future_use_counts_by_target = self._build_future_use_counts(
-                ordered_targets
+            self._future_use_counts_by_target = (
+                [] if dynamic_order else self._build_future_use_counts(ordered_targets)
             )
         else:
             self._future_use_counts_by_target = []
 
-        for target_index, target in enumerate(ordered_targets):
+        remaining_targets = list(ordered_targets)
+        target_index = 0
+        while remaining_targets:
+            if dynamic_order:
+                self._encoding_cost_cache.clear()
+                target = min(
+                    remaining_targets,
+                    key=lambda value: (self._estimate_dynamic_target_cost(value), value),
+                )
+                remaining_targets.remove(target)
+                if self._preserve_future_values:
+                    remaining_future_counts.subtract(target_prefix_counts[target])
+                    remaining_future_counts += Counter()
+                    self._future_use_counts = remaining_future_counts.copy()
+            else:
+                target = remaining_targets.pop(0)
             if self._preserve_future_values:
-                self._future_use_counts = self._future_use_counts_by_target[target_index]
+                if not dynamic_order:
+                    self._future_use_counts = self._future_use_counts_by_target[target_index]
+            target_index += 1
             if self._find(target) is not None:
                 continue
             self._encoding_cost_cache.clear()
@@ -344,6 +370,22 @@ class BinaryConstructionSolver:
                 ),
             )
         return best
+
+    def _estimate_dynamic_target_cost(self, target: int) -> int:
+        """Estimate marginal target cost cheaply for the dynamic schedule."""
+        known_values = tuple(value for value in self._registers if value is not None)
+        if target in known_values:
+            return 0
+        for left in known_values:
+            for right in known_values:
+                if (
+                    left + right == target
+                    or (left > right and left - right == target)
+                    or left * right == target
+                    or (right != 0 and left % right == 0 and left // right == target)
+                ):
+                    return 1
+        return self._best_binary_encoding(target)[0]
 
     def _factor_pairs(
         self, value: int, *, max_divisors: int = 128
@@ -1191,6 +1233,19 @@ class AuthorialSynthesisSolver:
                 shared_factor_limit=self._shared_factor_limit,
             )
             candidates.append(shared)
+            dynamic = BinaryConstructionSolver(
+                reverse_depth=self._reverse_depth,
+                reverse_beam_width=self._reverse_beam_width,
+                preserve_future_values=True,
+            ).solve(
+                puzzle,
+                target_order=target_order,
+                use_shallow=True,
+                seed_limit=max(seed_limits),
+                shared_factor_limit=self._shared_factor_limit,
+                dynamic_order=True,
+            )
+            candidates.append(dynamic)
         best_candidate = min(candidates, key=len)
         return DeadCodeEliminator.optimize(puzzle, best_candidate)
 

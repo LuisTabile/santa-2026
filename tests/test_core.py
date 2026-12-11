@@ -134,6 +134,35 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(solver._registers[2], 4)
         self.assertEqual(solver._registers[3], 100)
 
+    def test_dynamic_target_order_builds_the_lowest_marginal_cost_first(self) -> None:
+        puzzle = Puzzle("dynamic-target-order", (2,), (3, 1024), 1024)
+        program = BinaryConstructionSolver(preserve_future_values=True).solve(
+            puzzle,
+            target_order=(1024, 3),
+            use_shallow=True,
+            dynamic_order=True,
+        )
+
+        registers: list[int | None] = list(puzzle.starting_values) + [None] * 47
+        covered_in_order = []
+        for instruction in program:
+            left = registers[instruction.source_a]
+            right = registers[instruction.source_b]
+            if instruction.operator == "+":
+                value = left + right
+            elif instruction.operator == "-":
+                value = left - right
+            elif instruction.operator == "*":
+                value = left * right
+            else:
+                value = left // right
+            registers[instruction.destination] = value
+            if value in puzzle.targets and value not in covered_in_order:
+                covered_in_order.append(value)
+
+        self.assertEqual(covered_in_order, [3, 1024])
+        self.assertEqual(simulate(puzzle, program).covered_targets, frozenset(puzzle.targets))
+
     def test_factorized_construction_covers_large_product(self) -> None:
         target = (2**20 - 1) * (2**17 - 1)
         puzzle = Puzzle("factorized-target", (3, 7), (target,), target)
@@ -247,12 +276,14 @@ class SolverTests(unittest.TestCase):
     def test_authorial_solver_uses_easy_first_schedule_for_seeded_passes(self) -> None:
         puzzle = Puzzle("easy-first", (3,), (31, 32, 33, 1024), 1024)
         observed_orders = []
+        dynamic_modes = []
         original_solve = BinaryConstructionSolver.solve
 
         def capture_order(solver, current_puzzle, *args, **kwargs):
             order = kwargs.get("target_order")
             if order is not None:
                 observed_orders.append(order)
+            dynamic_modes.append(kwargs.get("dynamic_order", False))
             return original_solve(solver, current_puzzle, *args, **kwargs)
 
         with patch.object(BinaryConstructionSolver, "solve", capture_order):
@@ -262,6 +293,7 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(expected_order, (32, 31, 33, 1024))
         self.assertTrue(observed_orders)
         self.assertTrue(all(order == expected_order for order in observed_orders))
+        self.assertIn(True, dynamic_modes)
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset(puzzle.targets))
 
     def test_signed_binary_representation_shortens_long_runs_of_ones(self) -> None:

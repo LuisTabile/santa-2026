@@ -93,6 +93,35 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(optimized, program)
         self.assertEqual(simulate(puzzle, optimized).covered_targets, frozenset({3, 6}))
 
+    def test_greedy_target_cones_choose_a_shorter_later_producer(self) -> None:
+        puzzle = Puzzle("shared-target-cones", (3,), (5, 20, 100), 100)
+        program = [
+            Instruction("/", 0, 0, 1),
+            Instruction("+", 0, 1, 2),
+            Instruction("*", 2, 2, 3),
+            Instruction("*", 3, 2, 4),
+            Instruction("+", 4, 3, 5),
+            Instruction("+", 5, 3, 6),
+            Instruction("+", 6, 2, 7),
+            Instruction("+", 3, 2, 8),
+            Instruction("+", 2, 1, 9),
+            Instruction("*", 8, 9, 10),
+        ]
+
+        first_producer = DeadCodeEliminator.optimize(puzzle, program)
+        shared_cones = DeadCodeEliminator.optimize(
+            puzzle,
+            program,
+            strategy="greedy-cone",
+        )
+
+        self.assertEqual(len(first_producer), 9)
+        self.assertEqual(len(shared_cones), 6)
+        self.assertEqual(
+            simulate(puzzle, shared_cones).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
     def test_seeded_solver_falls_back_when_validation_fails(self) -> None:
         puzzle = Puzzle("seeded-fallback", (1,), (2, 3), 10)
         original_simulate = simulate

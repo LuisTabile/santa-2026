@@ -146,6 +146,41 @@ class SolverTests(unittest.TestCase):
 
         self.assertEqual(original_simulate(puzzle, program).covered_targets, frozenset({2, 3}))
 
+    def test_persistent_expression_closure_shortens_a_factorized_target(self) -> None:
+        puzzle = Puzzle("persistent-expression-closure", (2,), (98_304,), 10**12)
+        baseline = BinaryConstructionSolver(
+            persistent_expression_cost=1,
+            preserve_future_values=True,
+        ).solve(
+            puzzle,
+            target_order=puzzle.targets,
+            use_shallow=True,
+            seed_limit=8,
+            shared_factor_limit=2,
+            dynamic_order=True,
+        )
+        expanded = BinaryConstructionSolver(
+            persistent_expression_cost=2,
+            preserve_future_values=True,
+        ).solve(
+            puzzle,
+            target_order=puzzle.targets,
+            use_shallow=True,
+            seed_limit=8,
+            shared_factor_limit=2,
+            dynamic_order=True,
+        )
+
+        self.assertEqual(
+            simulate(puzzle, expanded).covered_targets,
+            frozenset(puzzle.targets),
+        )
+        self.assertLess(len(expanded), len(baseline))
+
+    def test_authorial_solver_rejects_nonpositive_persistent_expression_cost(self) -> None:
+        with self.assertRaises(ValueError):
+            AuthorialSynthesisSolver(persistent_expression_cost=0)
+
     def test_register_allocator_preserves_values_used_by_future_encodings(self) -> None:
         solver = BinaryConstructionSolver(preserve_future_values=True)
         solver._registers = list(range(2, 50))

@@ -11,10 +11,10 @@ from santa_elf.solver import BinaryConstructionSolver, _easy_first_target_order
 from santa_elf.submission import load_program, load_puzzles
 
 PUZZLES_PATH = Path("data/puzzles.csv")
-BASELINE_PATH = Path("artifacts/authorial-synthesis-dynamic-order.csv")
+BASELINE_PATH = Path("artifacts/authorial-synthesis-dynamic-seed8.csv")
 SAMPLE_SIZE = 40
 HARD_COUNT = 20
-SEED_LIMITS = (16, 24, 32, 40)
+SEED_LIMITS = (4, 6, 8)
 
 
 def read_programs(path: Path):

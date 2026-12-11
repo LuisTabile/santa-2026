@@ -1204,9 +1204,14 @@ class AuthorialSynthesisSolver:
         seed_limits = sorted(
             {
                 min(limit, self._constant_basis_limit, available_seed_limit)
-                for limit in (16, self._constant_basis_limit)
+                for limit in (8, 16)
             }
         )
+        if self._constant_basis_limit not in (8, 16):
+            seed_limits.append(min(
+                self._constant_basis_limit,
+                available_seed_limit,
+            ))
         candidates = [baseline]
         for seed_limit in seed_limits:
             seeded = BinaryConstructionSolver(
@@ -1233,32 +1238,20 @@ class AuthorialSynthesisSolver:
                 shared_factor_limit=self._shared_factor_limit,
             )
             candidates.append(shared)
-            dynamic_small_basis = BinaryConstructionSolver(
-                reverse_depth=self._reverse_depth,
-                reverse_beam_width=self._reverse_beam_width,
-                preserve_future_values=True,
-            ).solve(
-                puzzle,
-                target_order=target_order,
-                use_shallow=True,
-                seed_limit=min(seed_limits),
-                shared_factor_limit=self._shared_factor_limit,
-                dynamic_order=True,
-            )
-            candidates.append(dynamic_small_basis)
-            dynamic = BinaryConstructionSolver(
-                reverse_depth=self._reverse_depth,
-                reverse_beam_width=self._reverse_beam_width,
-                preserve_future_values=True,
-            ).solve(
-                puzzle,
-                target_order=target_order,
-                use_shallow=True,
-                seed_limit=max(seed_limits),
-                shared_factor_limit=self._shared_factor_limit,
-                dynamic_order=True,
-            )
-            candidates.append(dynamic)
+            for seed_limit in seed_limits:
+                dynamic = BinaryConstructionSolver(
+                    reverse_depth=self._reverse_depth,
+                    reverse_beam_width=self._reverse_beam_width,
+                    preserve_future_values=True,
+                ).solve(
+                    puzzle,
+                    target_order=target_order,
+                    use_shallow=True,
+                    seed_limit=seed_limit,
+                    shared_factor_limit=self._shared_factor_limit,
+                    dynamic_order=True,
+                )
+                candidates.append(dynamic)
         best_candidate = min(candidates, key=len)
         return DeadCodeEliminator.optimize(puzzle, best_candidate)
 

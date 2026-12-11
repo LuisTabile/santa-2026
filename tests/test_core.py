@@ -298,6 +298,7 @@ class SolverTests(unittest.TestCase):
         self.assertTrue(observed_orders)
         self.assertTrue(all(order == expected_order for order in observed_orders))
         self.assertIn(True, dynamic_modes)
+        self.assertIn(8, dynamic_seed_limits)
         self.assertIn(16, dynamic_seed_limits)
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset(puzzle.targets))
 
@@ -379,7 +380,10 @@ class SolverTests(unittest.TestCase):
             ),
             996748373795789063,
         )
-        program = AuthorialSynthesisSolver().solve(puzzle)
+        program = BinaryConstructionSolver(
+            reverse_depth=1,
+            reverse_beam_width=4,
+        ).solve(puzzle)
         result = simulate(puzzle, program)
         self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
 

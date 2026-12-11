@@ -16,6 +16,7 @@ from santa_elf.simulator import ProgramError, simulate
 from santa_elf.solver import (
     AuthorialSynthesisSolver,
     BinaryConstructionSolver,
+    _easy_first_target_order,
     _windowed_signed_binary_digits,
 )
 from santa_elf.submission import (
@@ -225,6 +226,26 @@ class SolverTests(unittest.TestCase):
             simulate(puzzle, selected).covered_targets,
             frozenset(puzzle.targets),
         )
+
+    def test_authorial_solver_uses_easy_first_schedule_for_seeded_passes(self) -> None:
+        puzzle = Puzzle("easy-first", (3,), (31, 32, 33, 1024), 1024)
+        observed_orders = []
+        original_solve = BinaryConstructionSolver.solve
+
+        def capture_order(solver, current_puzzle, *args, **kwargs):
+            order = kwargs.get("target_order")
+            if order is not None:
+                observed_orders.append(order)
+            return original_solve(solver, current_puzzle, *args, **kwargs)
+
+        with patch.object(BinaryConstructionSolver, "solve", capture_order):
+            program = AuthorialSynthesisSolver().solve(puzzle)
+
+        expected_order = _easy_first_target_order(puzzle.targets)
+        self.assertEqual(expected_order, (32, 31, 33, 1024))
+        self.assertTrue(observed_orders)
+        self.assertTrue(all(order == expected_order for order in observed_orders))
+        self.assertEqual(simulate(puzzle, program).covered_targets, frozenset(puzzle.targets))
 
     def test_signed_binary_representation_shortens_long_runs_of_ones(self) -> None:
         target = (1 << 40) - 1

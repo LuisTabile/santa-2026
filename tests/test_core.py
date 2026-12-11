@@ -277,13 +277,17 @@ class SolverTests(unittest.TestCase):
         puzzle = Puzzle("easy-first", (3,), (31, 32, 33, 1024), 1024)
         observed_orders = []
         dynamic_modes = []
+        dynamic_seed_limits = []
         original_solve = BinaryConstructionSolver.solve
 
         def capture_order(solver, current_puzzle, *args, **kwargs):
             order = kwargs.get("target_order")
             if order is not None:
                 observed_orders.append(order)
-            dynamic_modes.append(kwargs.get("dynamic_order", False))
+            dynamic = kwargs.get("dynamic_order", False)
+            dynamic_modes.append(dynamic)
+            if dynamic:
+                dynamic_seed_limits.append(kwargs.get("seed_limit"))
             return original_solve(solver, current_puzzle, *args, **kwargs)
 
         with patch.object(BinaryConstructionSolver, "solve", capture_order):
@@ -294,6 +298,7 @@ class SolverTests(unittest.TestCase):
         self.assertTrue(observed_orders)
         self.assertTrue(all(order == expected_order for order in observed_orders))
         self.assertIn(True, dynamic_modes)
+        self.assertIn(16, dynamic_seed_limits)
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset(puzzle.targets))
 
     def test_signed_binary_representation_shortens_long_runs_of_ones(self) -> None:

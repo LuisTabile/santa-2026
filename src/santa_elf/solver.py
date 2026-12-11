@@ -1233,6 +1233,19 @@ class AuthorialSynthesisSolver:
                 shared_factor_limit=self._shared_factor_limit,
             )
             candidates.append(shared)
+            dynamic_small_basis = BinaryConstructionSolver(
+                reverse_depth=self._reverse_depth,
+                reverse_beam_width=self._reverse_beam_width,
+                preserve_future_values=True,
+            ).solve(
+                puzzle,
+                target_order=target_order,
+                use_shallow=True,
+                seed_limit=min(seed_limits),
+                shared_factor_limit=self._shared_factor_limit,
+                dynamic_order=True,
+            )
+            candidates.append(dynamic_small_basis)
             dynamic = BinaryConstructionSolver(
                 reverse_depth=self._reverse_depth,
                 reverse_beam_width=self._reverse_beam_width,

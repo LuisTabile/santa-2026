@@ -284,9 +284,15 @@ class SolverTests(unittest.TestCase):
     def test_authorial_solver_keeps_the_shorter_complete_search_pass(self) -> None:
         puzzle = Puzzle("strategy-selection", (2, 3, 5), (30,), 30)
         baseline = BinaryConstructionSolver().solve(puzzle)
-        selected = AuthorialSynthesisSolver().solve(puzzle)
+        with patch.object(
+            DeadCodeEliminator,
+            "optimize",
+            wraps=DeadCodeEliminator.optimize,
+        ) as optimize:
+            selected = AuthorialSynthesisSolver().solve(puzzle)
         self.assertLessEqual(len(selected), len(baseline))
         self.assertEqual(simulate(puzzle, selected).covered_targets, frozenset({30}))
+        self.assertEqual(optimize.call_args.kwargs["strategy"], "greedy-cone")
 
     def test_authorial_solver_compares_seed_basis_sizes(self) -> None:
         puzzle = Puzzle("basis-selection", (3, 7), (35, 77, 105), 200)

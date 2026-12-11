@@ -1253,5 +1253,9 @@ class AuthorialSynthesisSolver:
                 )
                 candidates.append(dynamic)
         best_candidate = min(candidates, key=len)
-        return DeadCodeEliminator.optimize(puzzle, best_candidate)
+        return DeadCodeEliminator.optimize(
+            puzzle,
+            best_candidate,
+            strategy="greedy-cone",
+        )
 

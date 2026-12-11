@@ -177,9 +177,48 @@ class SolverTests(unittest.TestCase):
         )
         self.assertLess(len(expanded), len(baseline))
 
+    def test_start_expression_factor_shortens_a_large_target(self) -> None:
+        puzzle = Puzzle(
+            "start-expression-factor",
+            (487, 947, 1513, 1965, 1998),
+            (4_554_953_086_937_879,),
+            10**18,
+        )
+        baseline = BinaryConstructionSolver(
+            persistent_expression_cost=2,
+            preserve_future_values=True,
+        ).solve(
+            puzzle,
+            use_shallow=True,
+            seed_limit=8,
+            shared_factor_limit=2,
+            dynamic_order=True,
+        )
+        factored = BinaryConstructionSolver(
+            persistent_expression_cost=2,
+            expression_factor_search=True,
+            preserve_future_values=True,
+        ).solve(
+            puzzle,
+            use_shallow=True,
+            seed_limit=8,
+            shared_factor_limit=2,
+            dynamic_order=True,
+        )
+
+        self.assertEqual(
+            simulate(puzzle, factored).covered_targets,
+            frozenset(puzzle.targets),
+        )
+        self.assertLess(len(factored), len(baseline))
+
     def test_authorial_solver_rejects_nonpositive_persistent_expression_cost(self) -> None:
         with self.assertRaises(ValueError):
             AuthorialSynthesisSolver(persistent_expression_cost=0)
+
+    def test_authorial_solver_requires_boolean_expression_factor_search(self) -> None:
+        with self.assertRaises(ValueError):
+            AuthorialSynthesisSolver(expression_factor_search=1)
 
     def test_register_allocator_preserves_values_used_by_future_encodings(self) -> None:
         solver = BinaryConstructionSolver(preserve_future_values=True)

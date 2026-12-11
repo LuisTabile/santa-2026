@@ -23,6 +23,7 @@ class _Construction:
     offset_operator: str | None = None
     encoding: str = "binary"
     factor_encoding: str = "binary"
+    factor_expression: "_Expression | None" = None
     expression: "_Expression | None" = None
 
 
@@ -77,6 +78,7 @@ class BinaryConstructionSolver:
         reverse_beam_width: int = 32,
         initial_expression_cost: int = 3,
         persistent_expression_cost: int = 1,
+        expression_factor_search: bool = False,
         preserve_future_values: bool = False,
     ) -> None:
         """Configure bounded reverse search and the starting-value dictionary."""
@@ -85,12 +87,14 @@ class BinaryConstructionSolver:
             or reverse_beam_width < 1
             or initial_expression_cost < 1
             or persistent_expression_cost < 1
+            or not isinstance(expression_factor_search, bool)
         ):
             raise ValueError("Search depth, beam width, and expression cost must be positive")
         self._reverse_depth = reverse_depth
         self._reverse_beam_width = reverse_beam_width
         self._initial_expression_cost = initial_expression_cost
         self._persistent_expression_cost = persistent_expression_cost
+        self._expression_factor_search = expression_factor_search
         self._preserve_future_values = preserve_future_values
 
     def solve(
@@ -231,6 +235,10 @@ class BinaryConstructionSolver:
                 for value in (construction.operand, construction.factor, construction.offset)
                 if value is not None
             }
+            if construction.factor_expression is not None:
+                self._reserved_values.update(
+                    self._expression_leaves(construction.factor_expression)
+                )
             if construction.expression is not None:
                 base_reserved_values = self._reserved_values.copy()
                 saved_registers = self._registers.copy()
@@ -256,10 +264,15 @@ class BinaryConstructionSolver:
             if construction.factor is not None:
                 factor_index = self._find(construction.factor)
                 if factor_index is None:
-                    factor_index = self._ensure_binary(
-                        construction.factor,
-                        construction.factor_encoding,
-                    )
+                    if construction.factor_expression is not None:
+                        factor_index = self._emit_expression(construction.factor_expression)
+                        if self._registers[factor_index] != construction.factor:
+                            raise AssertionError("Selected factor expression missed its value")
+                    else:
+                        factor_index = self._ensure_binary(
+                            construction.factor,
+                            construction.factor_encoding,
+                        )
                 product = construction.operand * construction.factor
                 operand_index = self._write("*", operand_index, factor_index, product)
             if construction.offset is not None:
@@ -368,6 +381,42 @@ class BinaryConstructionSolver:
                                 encoding=quotient_encoding,
                             ),
                         )
+
+        if self._expression_factor_search:
+            available_workspace = sum(
+                value is None or value not in self._persistent_values
+                for value in self._registers
+            )
+            factor_expressions = (
+                dict(self._start_anchor_expressions) if available_workspace >= 3 else {}
+            )
+            factor_expressions.update(
+                {
+                    value: expression
+                    for value, expression in self._persistent_expressions.items()
+                    if value not in factor_expressions
+                    or expression.cost < factor_expressions[value].cost
+                }
+            )
+            available_values = {
+                value for value in self._registers if value is not None
+            }
+            for factor, factor_expression in factor_expressions.items():
+                if factor <= 1 or factor >= target or target % factor:
+                    continue
+                if not self._expression_leaves(factor_expression) <= available_values:
+                    continue
+                quotient = target // factor
+                quotient_cost, quotient_encoding = self._best_binary_encoding(quotient)
+                estimated_cost = factor_expression.cost + quotient_cost + 1
+                if estimated_cost < best.estimated_cost:
+                    best = _Construction(
+                        estimated_cost,
+                        quotient,
+                        factor=factor,
+                        encoding=quotient_encoding,
+                        factor_expression=factor_expression,
+                    )
 
         for factor, quotient in self._factor_pairs(target, max_divisors=128):
             factor_cost, factor_encoding = self._best_binary_encoding(factor)
@@ -1204,6 +1253,7 @@ class AuthorialSynthesisSolver:
         constant_basis_limit: int = 40,
         shared_factor_limit: int = 2,
         persistent_expression_cost: int = 2,
+        expression_factor_search: bool = True,
     ) -> None:
         """Configure the deeper authored pass while preserving fallback searches."""
         if (
@@ -1212,6 +1262,7 @@ class AuthorialSynthesisSolver:
             or constant_basis_limit < 0
             or shared_factor_limit < 0
             or persistent_expression_cost < 1
+            or not isinstance(expression_factor_search, bool)
         ):
             raise ValueError("Search parameters must be positive and basis limit nonnegative")
         self._reverse_depth = reverse_depth
@@ -1219,6 +1270,7 @@ class AuthorialSynthesisSolver:
         self._constant_basis_limit = constant_basis_limit
         self._shared_factor_limit = shared_factor_limit
         self._persistent_expression_cost = persistent_expression_cost
+        self._expression_factor_search = expression_factor_search
 
     def solve(self, puzzle: Puzzle) -> list[Instruction]:
         """Return the shortest valid program generated by the available strategies."""
@@ -1271,6 +1323,9 @@ class AuthorialSynthesisSolver:
                     reverse_beam_width=self._reverse_beam_width,
                     persistent_expression_cost=(
                         self._persistent_expression_cost if seed_limit == 8 else 1
+                    ),
+                    expression_factor_search=(
+                        self._expression_factor_search if seed_limit == 8 else False
                     ),
                     preserve_future_values=True,
                 ).solve(

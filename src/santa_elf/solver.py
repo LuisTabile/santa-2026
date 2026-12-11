@@ -52,12 +52,85 @@ class _ReverseStep:
 
 _SMALL_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
 _FACTOR_CANDIDATES = tuple(range(2, 258))
+_MILLER_RABIN_BASES_64 = (2, 325, 9_375, 28_178, 450_775, 9_780_504, 1_795_265_022)
 _RADIX_BASES = tuple(range(2, 33)) + (40, 48, 64, 128, 256, 512, 1024)
 _INTEGER_ENCODINGS = ("binary", "signed", "wnaf3", "wnaf4") + tuple(
     f"{prefix}{base}"
     for base in _RADIX_BASES
     for prefix in ("radix", "sradix")
 )
+
+
+def _is_prime_64(value: int) -> bool:
+    """Return whether a positive integer below 2**64 is prime."""
+    if value < 2:
+        return False
+    for prime in _SMALL_PRIMES:
+        if value == prime:
+            return True
+        if value % prime == 0:
+            return False
+
+    odd_part = value - 1
+    powers_of_two = 0
+    while odd_part % 2 == 0:
+        powers_of_two += 1
+        odd_part //= 2
+
+    for base in _MILLER_RABIN_BASES_64:
+        if base % value == 0:
+            continue
+        witness = pow(base, odd_part, value)
+        if witness in (1, value - 1):
+            continue
+        for _ in range(powers_of_two - 1):
+            witness = witness * witness % value
+            if witness == value - 1:
+                break
+        else:
+            return False
+    return True
+
+
+def _pollard_rho_factor(value: int) -> int:
+    """Find a nontrivial factor using deterministic Pollard rho restarts."""
+    if value % 2 == 0:
+        return 2
+    if value % 3 == 0:
+        return 3
+
+    constant = 1
+    while True:
+        tortoise = hare = 2
+        divisor = 1
+        while divisor == 1:
+            tortoise = (tortoise * tortoise + constant) % value
+            hare = (hare * hare + constant) % value
+            hare = (hare * hare + constant) % value
+            divisor = gcd(abs(tortoise - hare), value)
+        if divisor != value:
+            return divisor
+        constant += 1
+
+
+def _prime_factorization(value: int) -> tuple[int, ...]:
+    """Return prime factors with multiplicity for a positive 64-bit integer."""
+    if value >= 1 << 64:
+        raise ValueError("Pollard rho factorization supports values below 2**64")
+    if value <= 1:
+        return ()
+    factors: list[int] = []
+    pending = [value]
+    while pending:
+        candidate = pending.pop()
+        if candidate == 1:
+            continue
+        if _is_prime_64(candidate):
+            factors.append(candidate)
+        else:
+            factor = _pollard_rho_factor(candidate)
+            pending.extend((factor, candidate // factor))
+    return tuple(sorted(factors))
 
 
 class BinaryConstructionSolver:
@@ -458,15 +531,33 @@ class BinaryConstructionSolver:
     def _factor_pairs(
         self, value: int, *, max_divisors: int = 128
     ) -> tuple[tuple[int, int], ...]:
-        """Return useful exact factor pairs without fully factoring the target."""
+        """Return useful exact factor pairs from small divisors and full factorization."""
         candidates = self._factorization_cache.get(value)
         if candidates is None:
-            candidates = tuple(
+            small_divisors = {
                 divisor
                 for divisor in _FACTOR_CANDIDATES
                 if divisor <= isqrt(value)
                 if value % divisor == 0
+            }
+            prime_factors = _prime_factorization(value) if value < 1 << 64 else ()
+            divisors = {1}
+            for prime, exponent in sorted(Counter(prime_factors).items()):
+                existing = tuple(divisors)
+                power = 1
+                for _ in range(exponent):
+                    power *= prime
+                    divisors.update(
+                        divisor * power
+                        for divisor in existing
+                        if divisor * power <= isqrt(value)
+                    )
+            selected = sorted(small_divisors.union(divisors) - {1})[:max_divisors]
+            selected_set = set(selected)
+            selected_set.update(
+                prime for prime in prime_factors if prime <= isqrt(value)
             )
+            candidates = tuple(sorted(selected_set))
             self._factorization_cache[value] = candidates
         candidates = candidates[:max_divisors]
         return tuple((divisor, value // divisor) for divisor in candidates)

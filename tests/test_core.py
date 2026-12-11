@@ -177,12 +177,22 @@ class SolverTests(unittest.TestCase):
         )
         self.assertLessEqual(len(expanded), len(baseline))
 
-    def test_factor_pair_search_includes_medium_divisors(self) -> None:
+    def test_factor_pair_search_finds_large_prime_divisors(self) -> None:
         solver = BinaryConstructionSolver()
         solver._factorization_cache = {}
-        target = 101 * 1021
+        target = 1_009 * 1_013
 
-        self.assertIn((101, 1021), solver._factor_pairs(target))
+        self.assertIn((1_009, 1_013), solver._factor_pairs(target))
+
+    def test_factor_pair_search_returns_only_exact_divisors(self) -> None:
+        solver = BinaryConstructionSolver()
+        solver._factorization_cache = {}
+
+        for target in (12, 2**12 * 101, 1_009 * 1_013, 999_940_663_716_834_356):
+            with self.subTest(target=target):
+                self.assertTrue(
+                    all(target % factor == 0 for factor, _ in solver._factor_pairs(target))
+                )
 
     def test_start_expression_factor_shortens_a_large_target(self) -> None:
         puzzle = Puzzle(

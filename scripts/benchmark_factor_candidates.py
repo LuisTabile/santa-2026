@@ -1,4 +1,4 @@
-"""Measure a broader small-divisor search on a deterministic puzzle sample."""
+"""Measure exact factor search on a deterministic puzzle sample."""
 
 import csv
 import random
@@ -24,7 +24,7 @@ def read_submission(path: Path):
 
 
 def solve_one(job):
-    """Synthesize and validate one candidate using the expanded factor catalog."""
+    """Synthesize and validate one candidate using exact target factorization."""
     puzzle, incumbent_length = job
     seed_limit = min(8, puzzle.value_limit, max(0, puzzle.registers - len(puzzle.starting_values) - 2))
     candidate = BinaryConstructionSolver(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from math import gcd, isqrt
@@ -51,6 +52,11 @@ class _ReverseStep:
 _SMALL_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
 _FACTOR_CANDIDATES = _SMALL_PRIMES
 _RADIX_BASES = tuple(range(2, 33)) + (40, 48, 64, 128, 256, 512, 1024)
+_INTEGER_ENCODINGS = ("binary", "signed", "wnaf3", "wnaf4") + tuple(
+    f"{prefix}{base}"
+    for base in _RADIX_BASES
+    for prefix in ("radix", "sradix")
+)
 
 
 class BinaryConstructionSolver:
@@ -69,6 +75,7 @@ class BinaryConstructionSolver:
         reverse_depth: int = 5,
         reverse_beam_width: int = 32,
         initial_expression_cost: int = 3,
+        preserve_future_values: bool = False,
     ) -> None:
         """Configure bounded reverse search and the starting-value dictionary."""
         if reverse_depth < 1 or reverse_beam_width < 1 or initial_expression_cost < 1:
@@ -76,6 +83,7 @@ class BinaryConstructionSolver:
         self._reverse_depth = reverse_depth
         self._reverse_beam_width = reverse_beam_width
         self._initial_expression_cost = initial_expression_cost
+        self._preserve_future_values = preserve_future_values
 
     def solve(
         self,
@@ -107,6 +115,7 @@ class BinaryConstructionSolver:
         self._value_limit = puzzle.value_limit
         self._factorization_cache: dict[int, tuple[int, ...]] = {}
         self._encoding_cost_cache: dict[int, tuple[int, str]] = {}
+        self._future_use_counts: Counter[int] = Counter()
         if use_shallow:
             self._start_anchor_expressions = self._build_value_expressions(
                 puzzle.starting_values,
@@ -133,8 +142,16 @@ class BinaryConstructionSolver:
             raise ValueError("shared_factor_limit must be nonnegative")
         if shared_factor_limit:
             self._seed_shared_target_factors(ordered_targets, shared_factor_limit)
+        if self._preserve_future_values:
+            self._future_use_counts_by_target = self._build_future_use_counts(
+                ordered_targets
+            )
+        else:
+            self._future_use_counts_by_target = []
 
-        for target in ordered_targets:
+        for target_index, target in enumerate(ordered_targets):
+            if self._preserve_future_values:
+                self._future_use_counts = self._future_use_counts_by_target[target_index]
             if self._find(target) is not None:
                 continue
             self._encoding_cost_cache.clear()
@@ -719,14 +736,9 @@ class BinaryConstructionSolver:
         cached = self._encoding_cost_cache.get(value)
         if cached is not None:
             return cached
-        encodings = ("binary", "signed", "wnaf3", "wnaf4") + tuple(
-            f"{prefix}{base}"
-            for base in _RADIX_BASES
-            for prefix in ("radix", "sradix")
-        )
         candidates = (
             (self._binary_missing_count(value, encoding), encoding)
-            for encoding in encodings
+            for encoding in _INTEGER_ENCODINGS
         )
         result = min(candidates)
         self._encoding_cost_cache[value] = result
@@ -814,6 +826,57 @@ class BinaryConstructionSolver:
                 accumulator += digit
                 results.append(accumulator)
         return results
+
+    @staticmethod
+    def _future_prefix_use_counts(targets: tuple[int, ...], value_limit: int) -> Counter[int]:
+        """Count reusable positional intermediates requested by upcoming targets."""
+        counts: Counter[int] = Counter()
+        for target in targets:
+            target_values: set[int] = set()
+            for encoding in _INTEGER_ENCODINGS:
+                if encoding.startswith(("radix", "sradix")):
+                    signed = encoding.startswith("sradix")
+                    prefix = "sradix" if signed else "radix"
+                    base = int(encoding.removeprefix(prefix))
+                    if base > value_limit:
+                        continue
+                    target_values.update(
+                        BinaryConstructionSolver._radix_prefix_values(
+                            target,
+                            base,
+                            signed=signed,
+                        )
+                    )
+                    continue
+
+                if encoding.startswith("wnaf"):
+                    width = int(encoding.removeprefix("wnaf"))
+                    digits = _windowed_signed_binary_digits(target, width)
+                    for magnitude in {abs(digit) for digit in digits if abs(digit) > 1}:
+                        target_values.update(
+                            BinaryConstructionSolver._encoded_prefix_values(
+                                magnitude,
+                                "binary",
+                            )
+                        )
+                target_values.update(
+                    BinaryConstructionSolver._encoded_prefix_values(target, encoding)
+                )
+            counts.update(value for value in target_values if 0 < value <= value_limit)
+        return counts
+
+    def _build_future_use_counts(
+        self,
+        targets: tuple[int, ...],
+    ) -> list[Counter[int]]:
+        """Return suffix counts so the allocator can retain values needed soon."""
+        suffix_counts: list[Counter[int]] = [Counter() for _ in range(len(targets) + 1)]
+        for index in range(len(targets) - 1, -1, -1):
+            suffix_counts[index] = suffix_counts[index + 1].copy()
+            suffix_counts[index].update(
+                self._future_prefix_use_counts((targets[index],), self._value_limit)
+            )
+        return suffix_counts[:-1]
 
     @staticmethod
     def _radix_digits(value: int, base: int, *, signed: bool = False) -> list[int]:
@@ -981,7 +1044,7 @@ class BinaryConstructionSolver:
                 ]
             if not candidates:
                 candidates = [index for index in range(len(self._registers)) if index != self._one_index]
-            destination = min(candidates, key=lambda index: self._last_used[index])
+            destination = min(candidates, key=self._eviction_priority)
 
         self._instructions.append(Instruction(operator, source_a, source_b, destination))
         self._registers[destination] = result
@@ -991,6 +1054,16 @@ class BinaryConstructionSolver:
     def _touch(self, index: int) -> None:
         self._last_used[index] = self._clock
         self._clock += 1
+
+    def _eviction_priority(self, index: int) -> tuple[int, int]:
+        """Prefer evicting stale values that no upcoming target encoding uses."""
+        value = self._registers[index]
+        future_uses = (
+            self._future_use_counts.get(value, 0)
+            if self._preserve_future_values and value is not None
+            else 0
+        )
+        return future_uses, self._last_used[index]
 
 
 def _signed_binary_digits(value: int) -> list[int]:
@@ -1097,6 +1170,7 @@ class AuthorialSynthesisSolver:
             seeded = BinaryConstructionSolver(
                 reverse_depth=self._reverse_depth,
                 reverse_beam_width=self._reverse_beam_width,
+                preserve_future_values=True,
             ).solve(
                 puzzle,
                 target_order=target_order,
@@ -1108,6 +1182,7 @@ class AuthorialSynthesisSolver:
             shared = BinaryConstructionSolver(
                 reverse_depth=self._reverse_depth,
                 reverse_beam_width=self._reverse_beam_width,
+                preserve_future_values=True,
             ).solve(
                 puzzle,
                 target_order=target_order,

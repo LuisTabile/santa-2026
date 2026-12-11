@@ -117,6 +117,23 @@ class SolverTests(unittest.TestCase):
 
         self.assertEqual(original_simulate(puzzle, program).covered_targets, frozenset({2, 3}))
 
+    def test_register_allocator_preserves_values_used_by_future_encodings(self) -> None:
+        solver = BinaryConstructionSolver(preserve_future_values=True)
+        solver._registers = list(range(2, 50))
+        solver._last_used = list(range(48))
+        solver._clock = 100
+        solver._instructions = []
+        solver._one_index = None
+        solver._persistent_values = set()
+        solver._reserved_values = set()
+        solver._future_use_counts = {4: 1}
+
+        destination = solver._write("+", 0, 1, 100)
+
+        self.assertEqual(destination, 3)
+        self.assertEqual(solver._registers[2], 4)
+        self.assertEqual(solver._registers[3], 100)
+
     def test_factorized_construction_covers_large_product(self) -> None:
         target = (2**20 - 1) * (2**17 - 1)
         puzzle = Puzzle("factorized-target", (3, 7), (target,), target)

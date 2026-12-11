@@ -53,7 +53,7 @@ class _ReverseStep:
 _SMALL_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
 _FACTOR_CANDIDATES = tuple(range(2, 258))
 _MILLER_RABIN_BASES_64 = (2, 325, 9_375, 28_178, 450_775, 9_780_504, 1_795_265_022)
-_RADIX_BASES = tuple(range(2, 65)) + (80, 96, 128, 256, 512, 1024)
+_RADIX_BASES = tuple(range(2, 129)) + (160, 192, 256, 512, 1024)
 _INTEGER_ENCODINGS = ("binary", "signed", "wnaf3", "wnaf4") + tuple(
     f"{prefix}{base}"
     for base in _RADIX_BASES

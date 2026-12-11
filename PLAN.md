@@ -25,7 +25,7 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 
 ## Verification evidence
 
-- 43 tests pass with `python -m unittest discover -s tests -v`.
+- 44 tests pass with `python -m unittest discover -s tests -v`.
 - The solver produced and validated programs for all 1,000 scored puzzle IDs.
 - The scored programs total 946,817 instructions, 36.5% fewer than the 1,490,379-instruction Kaggle sample.
 - The largest scored program has 2,127 instructions and a 30,518-byte program cell, below the competition limits.
@@ -41,6 +41,7 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 - A seeded reverse-search pass with a 40-value constant basis generated a complete authorial candidate of 277,691 instructions, reducing the prior 278,236 total by 545 (0.20%). All 1,000 programs passed replay validation and all 41 unit tests pass. The remaining gap to the 124,842 reference is 152,849; this experiment does not meet the target.
 - Scheduling seeded target construction by estimated balanced-radix cost reduced the validated authorial incumbent from 277,691 to 277,478 instructions (213 fewer, 0.08%). All 1,000 programs passed the CLI replay validator. The remaining gap to the 124,842 reference is 152,636; the objective is still unmet.
 - A future-use-aware register retention pass improved 30 of 80 benchmark puzzles and reduced their combined score by 136 instructions. The full 1,000-puzzle authorial run scored 276,942, 536 below the previous 277,478 incumbent; all programs passed the CLI replay validator. The remaining gap to the 124,842 reference is 152,100, so the target remains unmet.
+- A greedy dynamic schedule selects each next target by estimated marginal cost against current registers. It saved 48 instructions on a deterministic 100-puzzle benchmark (17 wins) and 217 on the full 1,000-puzzle set, improving the authorial incumbent to 276,725. All programs passed replay validation; the 44-test suite passes. The remaining gap to the 124,842 reference is 151,883, so the target remains unmet.
 - Georgy Mamarin's public frontier (version 54) was checked against an earlier portfolio and did not shorten any puzzle program.
 - A follow-up public frontier audit compared Ozertuu v193, Su-YongAn v1, OpenAmer v2, Fire_Fir v1, Alex Chilton Rudolph v778, DeepIOS v1, Kindasomethin's exact 124,906 checkpoint, and AlekseiProvorov Cut & Regrow v33. None shortened the 124,842-step portfolio; their combined exact merge also stayed at 124,842. No duplicate or non-improving Kaggle submission was made. Two cited datasets remained unavailable through KaggleHub due to HTTP 403 and were not evaluated.
 - Third-party source attribution and license details are recorded in [THIRD_PARTY.md](THIRD_PARTY.md); portfolio data and generated submissions remain excluded from Git.

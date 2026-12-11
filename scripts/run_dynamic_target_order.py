@@ -15,7 +15,7 @@ BASELINE_PATH = Path("artifacts/authorial-synthesis-future-retention.csv")
 OUTPUT_PATH = Path("artifacts/authorial-synthesis-dynamic-order.csv")
 PARTIAL_PATH = Path("artifacts/authorial-synthesis-dynamic-order.partial.csv")
 STATE_PATH = Path("artifacts/authorial-synthesis-dynamic-order.checkpoint.json")
-WORKERS = 4
+WORKERS = 10
 SEED_LIMIT = 40
 
 

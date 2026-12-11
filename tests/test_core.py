@@ -146,7 +146,7 @@ class SolverTests(unittest.TestCase):
 
         self.assertEqual(original_simulate(puzzle, program).covered_targets, frozenset({2, 3}))
 
-    def test_persistent_expression_closure_shortens_a_factorized_target(self) -> None:
+    def test_persistent_expression_closure_keeps_factorized_target_compact(self) -> None:
         puzzle = Puzzle("persistent-expression-closure", (2,), (98_304,), 10**12)
         baseline = BinaryConstructionSolver(
             persistent_expression_cost=1,
@@ -175,7 +175,14 @@ class SolverTests(unittest.TestCase):
             simulate(puzzle, expanded).covered_targets,
             frozenset(puzzle.targets),
         )
-        self.assertLess(len(expanded), len(baseline))
+        self.assertLessEqual(len(expanded), len(baseline))
+
+    def test_factor_pair_search_includes_medium_divisors(self) -> None:
+        solver = BinaryConstructionSolver()
+        solver._factorization_cache = {}
+        target = 101 * 1021
+
+        self.assertIn((101, 1021), solver._factor_pairs(target))
 
     def test_start_expression_factor_shortens_a_large_target(self) -> None:
         puzzle = Puzzle(

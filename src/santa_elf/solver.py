@@ -51,7 +51,7 @@ class _ReverseStep:
 
 
 _SMALL_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
-_FACTOR_CANDIDATES = _SMALL_PRIMES
+_FACTOR_CANDIDATES = tuple(range(2, 258))
 _RADIX_BASES = tuple(range(2, 33)) + (40, 48, 64, 128, 256, 512, 1024)
 _INTEGER_ENCODINGS = ("binary", "signed", "wnaf3", "wnaf4") + tuple(
     f"{prefix}{base}"

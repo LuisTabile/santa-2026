@@ -184,6 +184,7 @@ class BinaryConstructionSolver:
         use_shallow: bool = False,
         seed_limit: int = 0,
         shared_factor_limit: int = 0,
+        shared_expression_factor_limit: int = 0,
         dynamic_order: bool = False,
     ) -> list[Instruction]:
         """Return a legal program that covers all targets in ``puzzle``.
@@ -241,6 +242,15 @@ class BinaryConstructionSolver:
             self._seed_small_constants(seed_limit)
         if shared_factor_limit < 0:
             raise ValueError("shared_factor_limit must be nonnegative")
+        if shared_expression_factor_limit < 0:
+            raise ValueError("shared_expression_factor_limit must be nonnegative")
+        if shared_expression_factor_limit and not use_shallow:
+            raise ValueError("shared expression factors require shallow expressions")
+        if shared_expression_factor_limit:
+            self._seed_shared_expression_factors(
+                ordered_targets,
+                shared_expression_factor_limit,
+            )
         if shared_factor_limit:
             self._seed_shared_target_factors(ordered_targets, shared_factor_limit)
         self._persistent_expressions: dict[int, _Expression] = {}
@@ -675,6 +685,69 @@ class BinaryConstructionSolver:
             self._persistent_values.add(factor)
             self._encoding_cost_cache.clear()
             candidates.remove(factor)
+
+    def _seed_shared_expression_factors(
+        self, targets: tuple[int, ...], limit: int
+    ) -> None:
+        """Materialize cheap start expressions that reduce several target costs."""
+        target_values = set(targets)
+        candidates = {
+            value: expression
+            for value, expression in self._start_anchor_expressions.items()
+            if value > 1
+            and value not in target_values
+            and expression.cost > 0
+            and self._expression_leaves(expression)
+            <= {item for item in self._registers if item is not None}
+        }
+
+        cost_cache: dict[int, int] = {}
+
+        def encoding_cost(value: int) -> int:
+            if value not in cost_cache:
+                cost_cache[value] = self._best_binary_encoding(value)[0]
+            return cost_cache[value]
+
+        for _ in range(limit):
+            largest_target = max(targets)
+            known_values = {
+                value for value in self._registers if value is not None
+            }
+            estimates: list[tuple[int, int, int, int, _Expression]] = []
+            for factor, expression in candidates.items():
+                if self._find(factor) is not None or factor >= largest_target:
+                    continue
+                consumers = [
+                    target
+                    for target in targets
+                    if target > factor and target % factor == 0
+                ]
+                if len(consumers) < 2:
+                    continue
+
+                savings = 0
+                for target in consumers:
+                    savings += max(
+                        0,
+                        encoding_cost(target)
+                        - encoding_cost(target // factor)
+                        - 1,
+                    )
+                net_savings = savings - expression.cost
+                if net_savings > 0:
+                    estimates.append(
+                        (net_savings, savings, len(consumers), factor, expression)
+                    )
+            if not estimates:
+                return
+
+            _, _, _, factor, expression = max(estimates)
+            expression = candidates.pop(factor)
+            self._reserved_values.add(factor)
+            self._emit_expression(expression)
+            self._reserved_values.discard(factor)
+            self._persistent_values.add(factor)
+            self._encoding_cost_cache.clear()
 
     def _shallow_expression_pool(self) -> dict[int, _Expression]:
         """Create a value map containing register leaves and one-step results."""

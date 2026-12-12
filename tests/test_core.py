@@ -370,6 +370,41 @@ class SolverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "feature flags"):
             BinaryConstructionSolver(include_reverse_expression_anchors=1)
 
+    def test_shared_expression_factor_seeds_a_reusable_start_expression(self) -> None:
+        puzzle = Puzzle(
+            "shared-expression-factor",
+            (3, 5),
+            (1_280, 1_920, 3_200),
+            5_000,
+        )
+        baseline = BinaryConstructionSolver(
+            initial_expression_cost=2,
+            persistent_expression_cost=2,
+            include_starting_value_radices=False,
+        ).solve(puzzle, use_shallow=True)
+        program = BinaryConstructionSolver(
+            initial_expression_cost=2,
+            persistent_expression_cost=2,
+            include_starting_value_radices=False,
+        ).solve(
+            puzzle,
+            use_shallow=True,
+            shared_expression_factor_limit=1,
+        )
+        self.assertEqual(
+            simulate(puzzle, program).covered_targets,
+            frozenset(puzzle.targets),
+        )
+        self.assertLess(len(program), len(baseline))
+
+    def test_shared_expression_factor_limit_requires_shallow_search(self) -> None:
+        puzzle = Puzzle("expression-factor-option", (3, 5), (8,), 100)
+        with self.assertRaisesRegex(ValueError, "require shallow"):
+            BinaryConstructionSolver().solve(
+                puzzle,
+                shared_expression_factor_limit=1,
+            )
+
 
     def test_seeded_constant_basis_covers_targets_and_preserves_registers(self) -> None:
         puzzle = Puzzle("seeded-basis", (7,), (35, 49, 77), 100)

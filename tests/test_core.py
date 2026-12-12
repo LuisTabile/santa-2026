@@ -348,6 +348,29 @@ class SolverTests(unittest.TestCase):
         self.assertLessEqual(len(program), 4)
         self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({162}))
 
+    def test_reverse_expression_anchors_produce_a_valid_program(self) -> None:
+        puzzle = Puzzle("reverse-expression-anchors", (3, 5, 12), (243, 360, 625), 10_000)
+        solver = BinaryConstructionSolver(
+            reverse_depth=3,
+            reverse_beam_width=32,
+            persistent_expression_cost=2,
+            include_reverse_expression_anchors=True,
+        )
+        program = solver.solve(puzzle, use_shallow=True, seed_limit=8)
+        self.assertEqual(
+            simulate(puzzle, program).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
+    def test_reverse_anchor_limit_must_be_positive(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Search limits"):
+            BinaryConstructionSolver(reverse_anchor_limit=0)
+
+    def test_reverse_expression_anchor_flag_must_be_boolean(self) -> None:
+        with self.assertRaisesRegex(ValueError, "feature flags"):
+            BinaryConstructionSolver(include_reverse_expression_anchors=1)
+
+
     def test_seeded_constant_basis_covers_targets_and_preserves_registers(self) -> None:
         puzzle = Puzzle("seeded-basis", (7,), (35, 49, 77), 100)
         program = BinaryConstructionSolver().solve(

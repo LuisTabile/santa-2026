@@ -150,6 +150,8 @@ class BinaryConstructionSolver:
         expression_factor_search: bool = False,
         preserve_future_values: bool = False,
         include_starting_value_radices: bool = True,
+        include_reverse_expression_anchors: bool = False,
+        reverse_anchor_limit: int = 128,
     ) -> None:
         """Configure bounded reverse search, value dictionaries, and radix choices."""
         if (
@@ -157,8 +159,10 @@ class BinaryConstructionSolver:
             or reverse_beam_width < 1
             or initial_expression_cost < 1
             or persistent_expression_cost < 1
+            or reverse_anchor_limit < 1
             or not isinstance(expression_factor_search, bool)
             or not isinstance(include_starting_value_radices, bool)
+            or not isinstance(include_reverse_expression_anchors, bool)
         ):
             raise ValueError(
                 "Search limits and expression costs must be positive; feature flags must be boolean"
@@ -170,6 +174,8 @@ class BinaryConstructionSolver:
         self._expression_factor_search = expression_factor_search
         self._preserve_future_values = preserve_future_values
         self._include_starting_value_radices = include_starting_value_radices
+        self._include_reverse_expression_anchors = include_reverse_expression_anchors
+        self._reverse_anchor_limit = reverse_anchor_limit
 
     def solve(
         self,
@@ -258,7 +264,9 @@ class BinaryConstructionSolver:
                 remaining_future_counts.update(counts)
         if self._preserve_future_values:
             self._future_use_counts_by_target = (
-                [] if dynamic_order else self._build_future_use_counts(ordered_targets)
+                []
+                if dynamic_order
+                else self._build_future_use_counts(ordered_targets)
             )
         else:
             self._future_use_counts_by_target = []
@@ -797,6 +805,21 @@ class BinaryConstructionSolver:
             current = anchor_expressions.get(expression.value)
             if current is None or expression.cost < current.cost:
                 anchor_expressions[expression.value] = expression
+        if self._include_reverse_expression_anchors:
+            expression_anchors = [
+                expression
+                for expression in expressions.values()
+                if 0 < expression.cost <= self._persistent_expression_cost
+                and expression.value not in anchor_expressions
+                and self._expression_leaves(expression) <= current_values
+            ]
+            expression_anchors.sort(
+                key=lambda expression: self._reverse_anchor_rank(target, expression)
+            )
+            anchor_expressions.update(
+                (expression.value, expression)
+                for expression in expression_anchors[: self._reverse_anchor_limit]
+            )
         anchors = tuple(
             sorted(
                 anchor_expressions.values(),
@@ -848,6 +871,37 @@ class BinaryConstructionSolver:
             frontier = ranked
             visited.update(value for value, _ in ranked)
         return None
+
+    def _reverse_anchor_rank(
+        self, target: int, expression: _Expression
+    ) -> tuple[int, int, int, int, int]:
+        """Rank reusable expression anchors by the residuals they expose."""
+        anchor = expression.value
+        predecessors = []
+        if target > anchor:
+            predecessors.append(target - anchor)
+        if target + anchor <= self._value_limit:
+            predecessors.append(target + anchor)
+        if anchor > target:
+            predecessors.append(anchor - target)
+        if target % anchor == 0:
+            predecessors.append(target // anchor)
+        product = target * anchor
+        if product <= self._value_limit:
+            predecessors.append(product)
+        if anchor % target == 0:
+            predecessors.append(anchor // target)
+        residual = min(
+            predecessors,
+            key=lambda value: (value.bit_length(), value.bit_count(), value),
+        )
+        return (
+            residual.bit_length(),
+            residual.bit_count(),
+            expression.cost,
+            abs(target.bit_length() - anchor.bit_length()),
+            anchor,
+        )
 
     def _reverse_steps(
         self, value: int, anchors: tuple[_Expression, ...]

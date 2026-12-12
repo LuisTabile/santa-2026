@@ -442,6 +442,20 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
         self.assertLessEqual(len(program), 39)
 
+    def test_starting_values_can_be_used_as_positional_radix_bases(self) -> None:
+        base = 487
+        target = base**6 + base**3 + 1
+        puzzle = Puzzle("starting-value-radix", (base,), (target,), 10**18)
+        baseline = BinaryConstructionSolver(
+            include_starting_value_radices=False
+        ).solve(puzzle)
+        expanded_solver = BinaryConstructionSolver()
+        expanded = expanded_solver.solve(puzzle)
+
+        self.assertIn("radix487", expanded_solver._integer_encodings)
+        self.assertLess(len(expanded), len(baseline))
+        self.assertEqual(simulate(puzzle, expanded).covered_targets, frozenset({target}))
+
     def test_radix_encoding_respects_a_full_register_file(self) -> None:
         puzzle = Puzzle(
             "radix-full-register-file",

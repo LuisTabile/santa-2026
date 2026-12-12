@@ -53,12 +53,8 @@ class _ReverseStep:
 _SMALL_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
 _FACTOR_CANDIDATES = tuple(range(2, 258))
 _MILLER_RABIN_BASES_64 = (2, 325, 9_375, 28_178, 450_775, 9_780_504, 1_795_265_022)
-_RADIX_BASES = tuple(range(2, 129)) + (160, 192, 256, 512, 1024)
-_INTEGER_ENCODINGS = ("binary", "signed", "wnaf3", "wnaf4") + tuple(
-    f"{prefix}{base}"
-    for base in _RADIX_BASES
-    for prefix in ("radix", "sradix")
-)
+_RADIX_BASES = tuple(range(2, 257)) + (320, 384, 512, 1024)
+_BASE_INTEGER_ENCODINGS = ("binary", "signed", "wnaf3", "wnaf4")
 
 
 def _is_prime_64(value: int) -> bool:
@@ -153,22 +149,27 @@ class BinaryConstructionSolver:
         persistent_expression_cost: int = 1,
         expression_factor_search: bool = False,
         preserve_future_values: bool = False,
+        include_starting_value_radices: bool = True,
     ) -> None:
-        """Configure bounded reverse search and the starting-value dictionary."""
+        """Configure bounded reverse search, value dictionaries, and radix choices."""
         if (
             reverse_depth < 1
             or reverse_beam_width < 1
             or initial_expression_cost < 1
             or persistent_expression_cost < 1
             or not isinstance(expression_factor_search, bool)
+            or not isinstance(include_starting_value_radices, bool)
         ):
-            raise ValueError("Search depth, beam width, and expression cost must be positive")
+            raise ValueError(
+                "Search limits and expression costs must be positive; feature flags must be boolean"
+            )
         self._reverse_depth = reverse_depth
         self._reverse_beam_width = reverse_beam_width
         self._initial_expression_cost = initial_expression_cost
         self._persistent_expression_cost = persistent_expression_cost
         self._expression_factor_search = expression_factor_search
         self._preserve_future_values = preserve_future_values
+        self._include_starting_value_radices = include_starting_value_radices
 
     def solve(
         self,
@@ -201,6 +202,14 @@ class BinaryConstructionSolver:
         self._value_limit = puzzle.value_limit
         self._factorization_cache: dict[int, tuple[int, ...]] = {}
         self._encoding_cost_cache: dict[int, tuple[int, str]] = {}
+        radix_bases = set(_RADIX_BASES)
+        if self._include_starting_value_radices:
+            radix_bases.update(value for value in puzzle.starting_values if value > 1)
+        self._integer_encodings = _BASE_INTEGER_ENCODINGS + tuple(
+            f"{prefix}{base}"
+            for base in sorted(radix_bases)
+            for prefix in ("radix", "sradix")
+        )
         self._future_use_counts: Counter[int] = Counter()
         if use_shallow:
             self._start_anchor_expressions = self._build_value_expressions(
@@ -944,7 +953,7 @@ class BinaryConstructionSolver:
             return cached
         candidates = (
             (self._binary_missing_count(value, encoding), encoding)
-            for encoding in _INTEGER_ENCODINGS
+            for encoding in self._integer_encodings
         )
         result = min(candidates)
         self._encoding_cost_cache[value] = result
@@ -1033,13 +1042,16 @@ class BinaryConstructionSolver:
                 results.append(accumulator)
         return results
 
-    @staticmethod
-    def _future_prefix_use_counts(targets: tuple[int, ...], value_limit: int) -> Counter[int]:
+    def _future_prefix_use_counts(
+        self,
+        targets: tuple[int, ...],
+        value_limit: int,
+    ) -> Counter[int]:
         """Count reusable positional intermediates requested by upcoming targets."""
         counts: Counter[int] = Counter()
         for target in targets:
             target_values: set[int] = set()
-            for encoding in _INTEGER_ENCODINGS:
+            for encoding in self._integer_encodings:
                 if encoding.startswith(("radix", "sradix")):
                     signed = encoding.startswith("sradix")
                     prefix = "sradix" if signed else "radix"

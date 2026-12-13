@@ -48,6 +48,8 @@ class ValueDagCompactor:
         allocated, the original program is returned.
         """
         instructions = tuple(program)
+        if not isinstance(search_two_step_target_recipes, bool):
+            raise ValueError("Target-recipe search flag must be boolean")
         original_result = simulate(puzzle, instructions)
         nodes: list[_ValueNode] = []
         value_to_node: dict[int, int] = {}

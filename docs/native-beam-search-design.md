@@ -76,6 +76,9 @@ Rust with no third-party runtime dependencies.
   iteration may affect accepted candidates.
 - Search is bounded by a recorded maximum number of frontier expansions per
   puzzle; native runtime is recorded by the pilot runner.
+- Pass `--trace 1` to the native binary to print per-target path, fallback,
+  compilation-rejection, and beam-pruning counts to standard error. Tracing is
+  disabled by default and does not affect candidate selection.
 - A candidate must be strictly shorter after complete DAG compilation and
   exact replay. An optimistic partial-search estimate never counts as a gain.
 - Public portfolios, public generated CSVs, and Kaggle notebook output files
@@ -139,6 +142,25 @@ width-four beam improved the total to 263,108, saving 31 instructions over the
 passes exact replay across all 1,000 rows. The gain remains small compared with
 the 124,842 objective, so the practice set has not been run.
 
+## Seed and anchor budget ablation
+
+The same frozen 20-puzzle sample was rerun with 64 catalog seeds and 128
+anchors, keeping width 32, reverse depth 6, a 250,000 expansion limit, and a
+four-state puzzle beam. The selected candidate improved three puzzles by 32
+instructions over the 263,139 authorial baseline, scoring **263,107** in
+33.79 seconds. The improved programs were `scored_0046` (44 to 38),
+`scored_0196` (43 to 35), and `scored_0547` (176 to 158). The resulting full
+CSV retains the existing authorial baseline for the other 980 puzzles and
+passes exact replay across all 1,000 rows.
+
+Two follow-up ablations did not beat this result. Raising reverse depth from 6
+to 7 with the earlier 48-seed, 96-anchor budget returned the prior 263,108
+sample result. Extending the local expression catalog from two operations to
+three produced 263,129 and took 59.11 seconds for two beam settings, so that
+code path was discarded. These results suggest that modestly increasing the
+starting anchor pool helps this sample, while deeper search and wider local
+expression depth do not pay for their extra work.
+
 ## Pilot finding and next revision
 
 The initial native pilot without quotient-plus-remainder lifts improved four
@@ -146,7 +168,7 @@ of twenty sampled puzzles by a combined 30 instructions at depth six, scoring
 263,109. After adding quotient-plus-remainder lifts, the matched run improved
 three puzzles by 21 instructions, scoring 263,118; the new operator did not
 improve that sample. Compiled-path selection reduced the pilot to 263,116, and
-the puzzle-level beam now yields 263,108. A deeper configuration also exposed
+the puzzle-level beam first yielded 263,108. A deeper configuration also exposed
 register pressure; the native solver rejects that DAG and emits its
 deterministic binary fallback instead of aborting the batch. These results
 remain far above the 124,842 objective, so no full synthesis expansion has

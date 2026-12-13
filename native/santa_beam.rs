@@ -408,6 +408,7 @@ struct SearchConfig {
     candidate_slack: u16,
     candidate_limit: usize,
     puzzle_beam_width: usize,
+    trace: bool,
 }
 
 fn anchor_rank(target: i64, expression: &LocalExpression) -> (u32, u32, u16, u32, i64) {
@@ -929,6 +930,10 @@ impl PuzzleSolver {
         for (target_index, &target) in self.targets.iter().enumerate() {
             let remaining_targets = &self.targets[target_index + 1..];
             let mut ranked_states = Vec::new();
+            let input_states = states.len();
+            let mut paths_found = 0_usize;
+            let mut compile_rejections = 0_usize;
+            let mut binary_fallbacks = 0_usize;
             for mut state in states {
                 if let Some(&existing) = state.dag.by_value.get(&target) {
                     state.dag.activate_cone(existing, &mut state.active);
@@ -950,6 +955,7 @@ impl PuzzleSolver {
                 );
                 let solutions =
                     search_target(target, &catalog, &anchors, state.limit, state.config);
+                paths_found += solutions.len();
                 let mut added_candidate = false;
                 for solution in solutions {
                     let mut trial = state.clone();
@@ -959,9 +965,12 @@ impl PuzzleSolver {
                     if let Some(rank) = trial.state_priority(remaining_targets) {
                         ranked_states.push((rank, trial));
                         added_candidate = true;
+                    } else {
+                        compile_rejections += 1;
                     }
                 }
                 if !added_candidate {
+                    binary_fallbacks += 1;
                     let mut trial = state;
                     let root = trial.dag.ensure_binary(
                         target,
@@ -975,8 +984,30 @@ impl PuzzleSolver {
                     }
                 }
             }
+            let candidates_before_pruning = ranked_states.len();
             ranked_states.sort_by(|left, right| left.0.cmp(&right.0));
             ranked_states.truncate(self.config.puzzle_beam_width.max(1));
+            if self.config.trace {
+                let retained = ranked_states
+                    .iter()
+                    .map(|(rank, _)| format!("{}:{}:{}", rank.0, rank.1, rank.2.len()))
+                    .collect::<Vec<_>>()
+                    .join(";");
+                eprintln!(
+                    "TRACE puzzle={} target={} depth={}/{} in={} paths={} rejected={} fallbacks={} pool={} kept={} best={}",
+                    self.id,
+                    target,
+                    target_index + 1,
+                    self.targets.len(),
+                    input_states,
+                    paths_found,
+                    compile_rejections,
+                    binary_fallbacks,
+                    candidates_before_pruning,
+                    ranked_states.len(),
+                    retained,
+                );
+            }
             states = ranked_states.into_iter().map(|(_, state)| state).collect();
             if states.is_empty() {
                 break;
@@ -1248,6 +1279,7 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
         candidate_slack: 2,
         candidate_limit: 8,
         puzzle_beam_width: 1,
+        trace: false,
     };
     let mut index = 1;
     while index < args.len() {
@@ -1266,6 +1298,7 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
             "--candidate-slack" => config.candidate_slack = value.min(u16::MAX as usize) as u16,
             "--candidate-limit" => config.candidate_limit = value.max(1),
             "--puzzle-beam" => config.puzzle_beam_width = value.max(1),
+            "--trace" => config.trace = value != 0,
             option => return Err(format!("unknown option {option}")),
         }
         index += 2;
@@ -1412,6 +1445,7 @@ mod tests {
                 candidate_slack: 2,
                 candidate_limit: 8,
                 puzzle_beam_width: 1,
+                trace: false,
             },
         };
 

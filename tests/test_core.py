@@ -436,6 +436,50 @@ class SolverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "require expression factor search"):
             BinaryConstructionSolver(expression_factor_offsets=True)
 
+    def test_expression_factors_can_use_generated_offset_expressions(self) -> None:
+        starting_values = (1_997, 1_998, 2_011)
+        factor = starting_values[0] * starting_values[1]
+        offset = starting_values[0] + starting_values[2]
+        quotient = (1 << 37) + 12_345
+        puzzle = Puzzle(
+            "expression-valued-factor-offset",
+            starting_values,
+            (factor * quotient - offset, factor * quotient + offset),
+            10**18,
+        )
+        options = {
+            "reverse_depth": 1,
+            "reverse_beam_width": 4,
+            "initial_expression_cost": 2,
+            "persistent_expression_cost": 2,
+            "expression_factor_search": True,
+            "expression_factor_offsets": True,
+            "include_starting_value_radices": False,
+        }
+        baseline = BinaryConstructionSolver(**options).solve(
+            puzzle,
+            use_shallow=True,
+        )
+        improved = BinaryConstructionSolver(
+            **options,
+            expression_factor_expression_offsets=True,
+        ).solve(puzzle, use_shallow=True)
+        self.assertEqual(
+            simulate(puzzle, improved).covered_targets,
+            frozenset(puzzle.targets),
+        )
+        self.assertLess(len(improved), len(baseline))
+
+    def test_expression_valued_offsets_require_factor_search_and_shallow_mode(self) -> None:
+        with self.assertRaisesRegex(ValueError, "require expression factor search"):
+            BinaryConstructionSolver(expression_factor_expression_offsets=True)
+        puzzle = Puzzle("expression-offset-option", (3, 5), (8,), 100)
+        with self.assertRaisesRegex(ValueError, "require shallow expressions"):
+            BinaryConstructionSolver(
+                expression_factor_search=True,
+                expression_factor_expression_offsets=True,
+            ).solve(puzzle)
+
 
     def test_seeded_constant_basis_covers_targets_and_preserves_registers(self) -> None:
         puzzle = Puzzle("seeded-basis", (7,), (35, 49, 77), 100)

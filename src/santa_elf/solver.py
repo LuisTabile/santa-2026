@@ -25,6 +25,7 @@ class _Construction:
     factor_encoding: str = "binary"
     factor_expression: "_Expression | None" = None
     expression: "_Expression | None" = None
+    offset_expression: "_Expression | None" = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +150,7 @@ class BinaryConstructionSolver:
         persistent_expression_cost: int = 1,
         expression_factor_search: bool = False,
         expression_factor_offsets: bool = False,
+        expression_factor_expression_offsets: bool = False,
         preserve_future_values: bool = False,
         include_starting_value_radices: bool = True,
         include_reverse_expression_anchors: bool = False,
@@ -163,6 +165,7 @@ class BinaryConstructionSolver:
             or reverse_anchor_limit < 1
             or not isinstance(expression_factor_search, bool)
             or not isinstance(expression_factor_offsets, bool)
+            or not isinstance(expression_factor_expression_offsets, bool)
             or not isinstance(include_starting_value_radices, bool)
             or not isinstance(include_reverse_expression_anchors, bool)
         ):
@@ -175,8 +178,15 @@ class BinaryConstructionSolver:
         self._persistent_expression_cost = persistent_expression_cost
         self._expression_factor_search = expression_factor_search
         self._expression_factor_offsets = expression_factor_offsets
+        self._expression_factor_expression_offsets = (
+            expression_factor_expression_offsets
+        )
         if expression_factor_offsets and not expression_factor_search:
             raise ValueError("expression factor offsets require expression factor search")
+        if expression_factor_expression_offsets and not expression_factor_search:
+            raise ValueError(
+                "expression-valued offsets require expression factor search"
+            )
         self._preserve_future_values = preserve_future_values
         self._include_starting_value_radices = include_starting_value_radices
         self._include_reverse_expression_anchors = include_reverse_expression_anchors
@@ -251,6 +261,8 @@ class BinaryConstructionSolver:
             raise ValueError("shared_expression_factor_limit must be nonnegative")
         if shared_expression_factor_limit and not use_shallow:
             raise ValueError("shared expression factors require shallow expressions")
+        if self._expression_factor_expression_offsets and not use_shallow:
+            raise ValueError("expression-valued offsets require shallow expressions")
         if shared_expression_factor_limit:
             self._seed_shared_expression_factors(
                 ordered_targets,
@@ -344,6 +356,10 @@ class BinaryConstructionSolver:
                 self._reserved_values.update(
                     self._expression_leaves(construction.factor_expression)
                 )
+            if construction.offset_expression is not None:
+                self._reserved_values.update(
+                    self._expression_leaves(construction.offset_expression)
+                )
             if construction.expression is not None:
                 base_reserved_values = self._reserved_values.copy()
                 saved_registers = self._registers.copy()
@@ -382,6 +398,9 @@ class BinaryConstructionSolver:
                 operand_index = self._write("*", operand_index, factor_index, product)
             if construction.offset is not None:
                 offset_index = self._find(construction.offset)
+                if offset_index is None and construction.offset_expression is not None:
+                    self._reserved_values.add(self._registers[operand_index])
+                    offset_index = self._emit_expression(construction.offset_expression)
                 if offset_index is None:
                     raise AssertionError("A selected offset was evicted")
                 operand_index = self._write(
@@ -507,6 +526,15 @@ class BinaryConstructionSolver:
                 value for value in self._registers if value is not None
             }
             offsets = tuple(sorted(value for value in available_values if value > 0))
+            offset_expressions = tuple(
+                expression
+                for value, expression in factor_expressions.items()
+                if self._expression_factor_expression_offsets
+                and 0 < value < self._value_limit
+                and expression.cost <= 2
+                and value not in available_values
+                and self._expression_leaves(expression) <= available_values
+            )
             for factor, factor_expression in factor_expressions.items():
                 if (
                     factor <= 1
@@ -516,22 +544,53 @@ class BinaryConstructionSolver:
                     continue
                 if not self._expression_leaves(factor_expression) <= available_values:
                     continue
-                candidates = []
+                candidates: list[tuple[int, int | None, str | None, _Expression | None]] = []
                 if target % factor == 0:
-                    candidates.append((target // factor, None, None))
+                    candidates.append((target // factor, None, None, None))
                 if self._expression_factor_offsets:
                     for offset in offsets:
                         plus_numerator = target - offset
                         if plus_numerator > 0 and plus_numerator % factor == 0:
-                            candidates.append((plus_numerator // factor, offset, "+"))
+                            candidates.append(
+                                (plus_numerator // factor, offset, "+", None)
+                            )
                         minus_numerator = target + offset
                         if (
                             minus_numerator <= self._value_limit
                             and minus_numerator % factor == 0
                         ):
-                            candidates.append((minus_numerator // factor, offset, "-"))
+                            candidates.append(
+                                (minus_numerator // factor, offset, "-", None)
+                            )
+                for offset_expression in offset_expressions:
+                    offset = offset_expression.value
+                    if offset == factor:
+                        continue
+                    plus_numerator = target - offset
+                    if plus_numerator > 0 and plus_numerator % factor == 0:
+                        candidates.append(
+                            (
+                                plus_numerator // factor,
+                                offset,
+                                "+",
+                                offset_expression,
+                            )
+                        )
+                    minus_numerator = target + offset
+                    if (
+                        minus_numerator <= self._value_limit
+                        and minus_numerator % factor == 0
+                    ):
+                        candidates.append(
+                            (
+                                minus_numerator // factor,
+                                offset,
+                                "-",
+                                offset_expression,
+                            )
+                        )
 
-                for quotient, offset, offset_operator in candidates:
+                for quotient, offset, offset_operator, offset_expression in candidates:
                     quotient_cost, quotient_encoding = self._best_binary_encoding(
                         quotient
                     )
@@ -539,6 +598,7 @@ class BinaryConstructionSolver:
                         factor_expression.cost
                         + quotient_cost
                         + 1
+                        + (offset_expression.cost if offset_expression else 0)
                         + (offset is not None)
                     )
                     if estimated_cost < best.estimated_cost:
@@ -550,6 +610,7 @@ class BinaryConstructionSolver:
                             offset_operator=offset_operator,
                             encoding=quotient_encoding,
                             factor_expression=factor_expression,
+                            offset_expression=offset_expression,
                         )
 
         for factor, quotient in self._factor_pairs(target, max_divisors=128):

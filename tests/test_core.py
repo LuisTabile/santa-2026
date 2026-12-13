@@ -438,6 +438,56 @@ class SolverTests(unittest.TestCase):
         solver = BinaryConstructionSolver()
         self.assertEqual(solver.solve(puzzle), solver.solve(puzzle))
 
+    def test_dynamic_reuse_credit_rewards_targets_that_unlock_other_targets(
+        self,
+    ) -> None:
+        solver = BinaryConstructionSolver()
+        solver._registers = [2, 3] + [None] * 46
+        solver._value_limit = 100
+
+        credits = solver._dynamic_reuse_credits(
+            [5, 7, 8],
+            {5: 4, 7: 9, 8: 2},
+        )
+
+        self.assertEqual(credits[5], 5)
+
+    def test_dynamic_reuse_weight_preserves_valid_target_coverage(self) -> None:
+        puzzle = Puzzle("dynamic-reuse", (2, 3), (7, 8, 13, 17), 100)
+        solver = BinaryConstructionSolver()
+
+        program = solver.solve(
+            puzzle,
+            dynamic_order=True,
+            dynamic_reuse_weight=1.0,
+        )
+
+        self.assertEqual(
+            simulate(puzzle, program).covered_targets,
+            frozenset(puzzle.targets),
+        )
+        self.assertEqual(
+            program,
+            solver.solve(puzzle, dynamic_order=True, dynamic_reuse_weight=1.0),
+        )
+
+    def test_dynamic_reuse_weight_must_be_finite_and_nonnegative(self) -> None:
+        puzzle = Puzzle("invalid-reuse-weight", (2,), (3,), 3)
+        for weight in (-1, float("inf"), float("nan"), True, 10**1000):
+            with self.subTest(weight=weight):
+                with self.assertRaises(ValueError):
+                    BinaryConstructionSolver().solve(
+                        puzzle,
+                        dynamic_order=True,
+                        dynamic_reuse_weight=weight,
+                    )
+
+        with self.assertRaisesRegex(ValueError, "requires dynamic_order"):
+            BinaryConstructionSolver().solve(
+                puzzle,
+                dynamic_reuse_weight=1.0,
+            )
+
     def test_solver_uses_existing_factors_for_large_targets(self) -> None:
         factor = 1_000_000_007
         target = 17 * factor

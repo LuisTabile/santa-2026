@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
-from math import gcd, isqrt
+from math import gcd, isfinite, isqrt
 
 from .models import Instruction, Puzzle
 from .optimizer import DeadCodeEliminator, ValueDagCompactor
@@ -201,6 +201,7 @@ class BinaryConstructionSolver:
         shared_factor_limit: int = 0,
         shared_expression_factor_limit: int = 0,
         dynamic_order: bool = False,
+        dynamic_reuse_weight: float = 0.0,
     ) -> list[Instruction]:
         """Return a legal program that covers all targets in ``puzzle``.
 
@@ -213,6 +214,19 @@ class BinaryConstructionSolver:
             puzzle.targets
         ):
             raise ValueError("target_order must contain every puzzle target exactly once")
+        try:
+            valid_reuse_weight = (
+                not isinstance(dynamic_reuse_weight, bool)
+                and isinstance(dynamic_reuse_weight, (int, float))
+                and isfinite(float(dynamic_reuse_weight))
+                and dynamic_reuse_weight >= 0
+            )
+        except OverflowError:
+            valid_reuse_weight = False
+        if not valid_reuse_weight:
+            raise ValueError("dynamic_reuse_weight must be a finite nonnegative number")
+        if dynamic_reuse_weight and not dynamic_order:
+            raise ValueError("dynamic_reuse_weight requires dynamic_order")
         self._registers: list[int | None] = list(puzzle.starting_values) + [
             None
         ] * (puzzle.registers - len(puzzle.starting_values))
@@ -303,9 +317,24 @@ class BinaryConstructionSolver:
         while remaining_targets:
             if dynamic_order:
                 self._encoding_cost_cache.clear()
+                target_costs = {
+                    value: self._estimate_dynamic_target_cost(value)
+                    for value in remaining_targets
+                }
+                reuse_credits = (
+                    self._dynamic_reuse_credits(remaining_targets, target_costs)
+                    if dynamic_reuse_weight
+                    else {}
+                )
                 target = min(
                     remaining_targets,
-                    key=lambda value: (self._estimate_dynamic_target_cost(value), value),
+                    key=lambda value: (
+                        target_costs[value]
+                        - dynamic_reuse_weight
+                        * reuse_credits.get(value, 0),
+                        target_costs[value],
+                        value,
+                    ),
                 )
                 remaining_targets.remove(target)
                 if self._preserve_future_values:
@@ -649,6 +678,52 @@ class BinaryConstructionSolver:
                 ):
                     return 1
         return self._best_binary_encoding(target)[0]
+
+    def _dynamic_reuse_credits(
+        self,
+        remaining_targets: list[int],
+        current_costs: dict[int, int],
+    ) -> dict[int, int]:
+        """Estimate capped future savings from making each target available."""
+        current_values = {
+            value for value in self._registers if value is not None
+        }
+        target_set = set(remaining_targets)
+        credits: dict[int, int] = {}
+        for candidate in remaining_targets:
+            if candidate in current_values:
+                credits[candidate] = 0
+                continue
+            reachable: set[int] = set()
+            for value in current_values | {candidate}:
+                reachable.update(
+                    self._pair_results(candidate, value, self._value_limit)
+                )
+            newly_reachable = reachable.intersection(target_set)
+            newly_reachable.discard(candidate)
+            # Targets with current one-step recipes already have an exact
+            # marginal cost of one and receive no reuse credit.
+            credit = sum(
+                min(current_costs[target] - 1, 4)
+                for target in newly_reachable
+                if current_costs[target] > 1
+            )
+            credits[candidate] = credit
+        return credits
+
+    @staticmethod
+    def _pair_results(left: int, right: int, value_limit: int) -> set[int]:
+        """Return legal positive results of one operation on a value pair."""
+        results = {left + right, left * right}
+        if left > right:
+            results.add(left - right)
+        elif right > left:
+            results.add(right - left)
+        if right and left % right == 0:
+            results.add(left // right)
+        if left and right % left == 0:
+            results.add(right // left)
+        return {value for value in results if 0 < value <= value_limit}
 
     def _factor_pairs(
         self, value: int, *, max_divisors: int = 128

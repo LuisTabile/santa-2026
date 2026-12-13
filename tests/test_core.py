@@ -142,6 +142,24 @@ class SolverTests(unittest.TestCase):
             frozenset(puzzle.targets),
         )
 
+    def test_value_dag_compactor_can_build_a_target_complement_in_two_steps(self) -> None:
+        puzzle = Puzzle("two-step-target-recipe", (2, 5), (24,), 100)
+        program = [
+            Instruction("*", 1, 0, 2),
+            Instruction("*", 2, 0, 3),
+            Instruction("+", 0, 0, 4),
+            Instruction("+", 3, 4, 5),
+        ]
+
+        compacted = ValueDagCompactor.optimize(
+            puzzle,
+            program,
+            search_two_step_target_recipes=True,
+        )
+
+        self.assertEqual(len(compacted), 3)
+        self.assertEqual(simulate(puzzle, compacted).covered_targets, frozenset({24}))
+
     def test_dead_code_elimination_removes_unused_instructions(self) -> None:
         puzzle = Puzzle("dead-code", (1, 2), (3,), 9)
         program = [

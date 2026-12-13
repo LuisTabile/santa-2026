@@ -36,6 +36,8 @@ class ValueDagCompactor:
     def optimize(
         puzzle: Puzzle,
         program: Iterable[Instruction],
+        *,
+        search_two_step_target_recipes: bool = False,
     ) -> list[Instruction]:
         """Deduplicate equal values, retain target ancestors, and reallocate registers.
 
@@ -119,6 +121,7 @@ class ValueDagCompactor:
             target_nodes,
             value_to_node,
             puzzle.value_limit,
+            search_two_step_target_recipes,
         )
         best = ValueDagCompactor._compile_best(
             puzzle, selected_nodes, retained, topological_order, list(instructions), original_result
@@ -216,6 +219,7 @@ class ValueDagCompactor:
         targets: set[int],
         value_to_node: dict[int, int],
         value_limit: int,
+        search_two_step: bool = False,
     ) -> None:
         """Add short target recipes using values already observed in the input DAG.
 
@@ -230,6 +234,130 @@ class ValueDagCompactor:
                 depths[node_id] = 1 + max(depths[node.left], depths[node.right])
 
         values = tuple(value_to_node)
+        two_step_recipes: dict[int, set[_ValueProducer]] = {}
+        if search_two_step:
+            helper_uses: dict[int, set[tuple[int, str, int]]] = {}
+            for target_node in targets:
+                target = nodes[target_node].value
+                if nodes[target_node].operator is None:
+                    continue
+                uses = helper_uses.setdefault(target_node, set())
+                for anchor_value in values:
+                    anchor_node = value_to_node[anchor_value]
+                    complements: list[tuple[int, str]] = []
+                    if anchor_value < target:
+                        complements.append((target - anchor_value, "+"))
+                    if anchor_value > target:
+                        complements.append((anchor_value - target, "-"))
+                    if target % anchor_value == 0:
+                        complements.append((target // anchor_value, "*"))
+                    if anchor_value % target == 0:
+                        complements.append((anchor_value // target, "/"))
+                    if target + anchor_value <= value_limit:
+                        complements.append((target + anchor_value, "-"))
+                    if anchor_value <= value_limit // target:
+                        complements.append((target * anchor_value, "/"))
+                    for helper_value, target_operator in complements:
+                        if helper_value > 0 and helper_value not in value_to_node:
+                            uses.add((anchor_node, target_operator, helper_value))
+
+            helper_values = {
+                helper_value
+                for uses in helper_uses.values()
+                for _, _, helper_value in uses
+            }
+            helper_producers: dict[int, set[_ValueProducer]] = {
+                value: set() for value in helper_values
+            }
+            for left_index, left_value in enumerate(values):
+                left_node = value_to_node[left_value]
+                for right_value in values[: left_index + 1]:
+                    right_node = value_to_node[right_value]
+                    if left_value + right_value <= value_limit:
+                        result = left_value + right_value
+                        if result in helper_producers:
+                            first, second = sorted((left_node, right_node))
+                            helper_producers[result].add(
+                                _ValueProducer("+", first, second)
+                            )
+                    if left_value > right_value:
+                        result = left_value - right_value
+                        if result in helper_producers:
+                            helper_producers[result].add(
+                                _ValueProducer("-", left_node, right_node)
+                            )
+                    elif right_value > left_value:
+                        result = right_value - left_value
+                        if result in helper_producers:
+                            helper_producers[result].add(
+                                _ValueProducer("-", right_node, left_node)
+                            )
+                    if left_value <= value_limit // right_value:
+                        result = left_value * right_value
+                        if result in helper_producers:
+                            first, second = sorted((left_node, right_node))
+                            helper_producers[result].add(
+                                _ValueProducer("*", first, second)
+                            )
+                    if left_value % right_value == 0:
+                        result = left_value // right_value
+                        if result in helper_producers:
+                            helper_producers[result].add(
+                                _ValueProducer("/", left_node, right_node)
+                            )
+                    if right_value % left_value == 0:
+                        result = right_value // left_value
+                        if result in helper_producers:
+                            helper_producers[result].add(
+                                _ValueProducer("/", right_node, left_node)
+                            )
+
+            helper_nodes: dict[int, int] = {}
+            for helper_value, candidates in helper_producers.items():
+                if not candidates:
+                    continue
+                ranked = sorted(
+                    candidates,
+                    key=lambda producer: (
+                        depths[producer.left] + depths[producer.right],
+                        max(depths[producer.left], depths[producer.right]),
+                        producer.operator,
+                        producer.left,
+                        producer.right,
+                    ),
+                )
+                helper_node = len(nodes)
+                helper_nodes[helper_value] = helper_node
+                first = ranked[0]
+                nodes.append(
+                    _ValueNode(helper_value, first.operator, first.left, first.right)
+                )
+                producers[helper_node] = ranked
+                depths.append(1 + max(depths[first.left], depths[first.right]))
+
+            for target_node, uses in helper_uses.items():
+                recipes = two_step_recipes.setdefault(target_node, set())
+                for anchor_node, target_operator, helper_value in uses:
+                    helper_node = helper_nodes.get(helper_value)
+                    if helper_node is None:
+                        continue
+                    if target_operator in {"+", "*"}:
+                        left_node, right_node = sorted((anchor_node, helper_node))
+                    elif target_operator == "-":
+                        if nodes[target_node].value == nodes[anchor_node].value - helper_value:
+                            left_node, right_node = anchor_node, helper_node
+                        else:
+                            left_node, right_node = helper_node, anchor_node
+                    elif target_operator == "/":
+                        target = nodes[target_node].value
+                        if nodes[anchor_node].value // helper_value == target:
+                            left_node, right_node = anchor_node, helper_node
+                        else:
+                            left_node, right_node = helper_node, anchor_node
+                    else:
+                        raise AssertionError("Unexpected two-step target operator")
+                    recipes.add(_ValueProducer(target_operator, left_node, right_node))
+
         for target_node in targets:
             target = nodes[target_node].value
             if nodes[target_node].operator is None:
@@ -266,6 +394,7 @@ class ValueDagCompactor:
                     proposals.add(_ValueProducer("-", numerator_node, left_node))
 
             proposals.difference_update(existing)
+            proposals.update(two_step_recipes.get(target_node, ()))
             ranked = sorted(
                 set(options[1:]) | proposals,
                 key=lambda producer: (

@@ -1,0 +1,279 @@
+"""Discover and synthesize shared approximate-product target structures."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from math import isqrt
+from typing import Iterable
+
+from .models import Instruction, Puzzle
+from .optimizer import (
+    ValueDagCompactor,
+    _ValueNode,
+    _ValueProducer,
+)
+from .simulator import simulate
+from .solver import BinaryConstructionSolver
+
+
+@dataclass(frozen=True, slots=True)
+class ProductRoute:
+    """Represent one target as a scaled product plus a signed residual."""
+
+    target: int
+    left_hub: int
+    right_hub: int
+    multiplier: int
+    residual: int
+
+
+def discover_product_routes(
+    puzzle: Puzzle,
+    *,
+    residual_limit: int = 256,
+    multiplier_limit: int = 64,
+    hub_limit: int = 24,
+    routes_per_target: int = 8,
+) -> tuple[ProductRoute, ...]:
+    """Recover repeated near-products from target-only arithmetic evidence.
+
+    Approximate square roots seed candidate hubs. Quotients of other targets by
+    those roots add possible partners. Candidate pairs are retained only when
+    their scaled product reconstructs a target with a small exact residual.
+    """
+    if (
+        residual_limit < 0
+        or multiplier_limit < 1
+        or hub_limit < 1
+        or routes_per_target < 1
+    ):
+        raise ValueError("Search limits must be positive, except residual_limit may be zero")
+
+    def tolerance(target: int) -> int:
+        """Scale the absolute residual cap down for small targets."""
+        if residual_limit == 0:
+            return 0
+        return min(residual_limit, max(8, isqrt(target) // 4))
+
+    square_hubs: set[int] = set()
+    hub_evidence: Counter[int] = Counter()
+    for target in puzzle.targets:
+        lower_root = isqrt(target)
+        for hub in {lower_root, lower_root + 1}:
+            if hub > 1 and hub <= puzzle.value_limit:
+                if abs(target - hub * hub) <= tolerance(target):
+                    square_hubs.add(hub)
+                    hub_evidence[hub] += 1
+
+    hubs = set(square_hubs)
+    for target in puzzle.targets:
+        for square_hub in square_hubs:
+            quotient = (target + square_hub // 2) // square_hub
+            for partner in (quotient - 1, quotient, quotient + 1):
+                if partner <= 1 or partner > puzzle.value_limit:
+                    continue
+                if abs(target - square_hub * partner) <= tolerance(target):
+                    hubs.add(partner)
+                    hub_evidence[square_hub] += 1
+                    hub_evidence[partner] += 1
+
+    # Bound pair enumeration before its quadratic product scan. The evidence
+    # score rewards values repeatedly linked to actual targets by square or
+    # quotient identities.
+    ordered_hubs = sorted(
+        hubs,
+        key=lambda hub: (
+            -hub_evidence[hub],
+            hub not in square_hubs,
+            hub.bit_length(),
+            hub,
+        ),
+    )[:hub_limit]
+    all_routes: list[ProductRoute] = []
+    for target in puzzle.targets:
+        for left_index, left_hub in enumerate(ordered_hubs):
+            for right_hub in ordered_hubs[left_index:]:
+                product = left_hub * right_hub
+                if product > puzzle.value_limit:
+                    continue
+                nearest_multiplier = (target + product // 2) // product
+                for multiplier in {
+                    nearest_multiplier - 1,
+                    nearest_multiplier,
+                    nearest_multiplier + 1,
+                }:
+                    if not 1 <= multiplier <= multiplier_limit:
+                        continue
+                    scaled_product = multiplier * product
+                    if scaled_product > puzzle.value_limit:
+                        continue
+                    residual = target - scaled_product
+                    if (
+                        abs(residual) <= tolerance(target)
+                        and abs(residual) <= puzzle.value_limit
+                    ):
+                        route = ProductRoute(
+                            target,
+                            left_hub,
+                            right_hub,
+                            multiplier,
+                            residual,
+                        )
+                        all_routes.append(route)
+    unique_routes = set(all_routes)
+    pair_support = Counter(
+        (route.left_hub, route.right_hub, route.multiplier)
+        for route in unique_routes
+    )
+    routes_by_target: dict[int, list[ProductRoute]] = defaultdict(list)
+    for route in unique_routes:
+        routes_by_target[route.target].append(route)
+
+    selected_routes = [
+        route
+        for target_routes in routes_by_target.values()
+        for route in sorted(
+            target_routes,
+            key=lambda route: (
+                -pair_support[
+                    (route.left_hub, route.right_hub, route.multiplier)
+                ],
+                -hub_evidence[route.left_hub] - hub_evidence[route.right_hub],
+                abs(route.residual),
+                route.multiplier.bit_length(),
+                route.left_hub.bit_length() + route.right_hub.bit_length(),
+                route.left_hub,
+                route.right_hub,
+            ),
+        )[:routes_per_target]
+    ]
+    return tuple(
+        sorted(
+            selected_routes,
+            key=lambda route: (
+                route.target,
+                route.multiplier,
+                route.left_hub,
+                route.right_hub,
+                route.residual,
+            ),
+        )
+    )
+
+
+def synthesize_product_candidate(
+    puzzle: Puzzle,
+    incumbent: Iterable[Instruction],
+    routes: Iterable[ProductRoute],
+    *,
+    milp_time_limit: float = 1.0,
+) -> list[Instruction]:
+    """Add locally generated hub and residual expressions, then select a DAG."""
+    incumbent_program = list(incumbent)
+    routes = tuple(routes)
+    if not routes:
+        return incumbent_program
+    simulate(puzzle, incumbent_program)
+
+    helper_values = {
+        value
+        for route in routes
+        for value in (
+            route.left_hub,
+            route.right_hub,
+            route.multiplier,
+            abs(route.residual),
+        )
+        if value > 0
+    }
+    source_programs = [incumbent_program]
+    for value in sorted(helper_values.difference(puzzle.starting_values)):
+        helper_puzzle = Puzzle(
+            f"{puzzle.puzzle_id}-structure-{value}",
+            puzzle.starting_values,
+            (value,),
+            puzzle.value_limit,
+            puzzle.registers,
+        )
+        helper_program = BinaryConstructionSolver().solve(
+            helper_puzzle,
+            use_shallow=False,
+        )
+        simulate(helper_puzzle, helper_program)
+        source_programs.append(helper_program)
+
+    nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+        puzzle,
+        source_programs,
+    )
+
+    def ensure_node(value: int, producer: _ValueProducer) -> int:
+        node_id = value_to_node.get(value)
+        if node_id is not None:
+            if nodes[node_id].operator is not None:
+                options = producers.setdefault(node_id, [])
+                if producer not in options:
+                    options.append(producer)
+            return node_id
+        node_id = len(nodes)
+        nodes.append(
+            _ValueNode(value, producer.operator, producer.left, producer.right)
+        )
+        value_to_node[value] = node_id
+        producers[node_id] = [producer]
+        return node_id
+
+    for route in routes:
+        left_node = value_to_node[route.left_hub]
+        right_node = value_to_node[route.right_hub]
+        product_node = ensure_node(
+            route.left_hub * route.right_hub,
+            _ValueProducer("*", left_node, right_node),
+        )
+        if route.multiplier == 1:
+            scaled_node = product_node
+        else:
+            scaled_node = ensure_node(
+                route.multiplier * route.left_hub * route.right_hub,
+                _ValueProducer("*", product_node, value_to_node[route.multiplier]),
+            )
+        if route.residual == 0:
+            continue
+        target_node = value_to_node[route.target]
+        residual_node = value_to_node[abs(route.residual)]
+        producer = _ValueProducer(
+            "+" if route.residual > 0 else "-",
+            scaled_node,
+            residual_node,
+        )
+        options = producers.setdefault(target_node, [])
+        if producer in options:
+            options.remove(producer)
+        options.insert(1 if options else 0, producer)
+
+    original_result = simulate(puzzle, incumbent_program)
+    try:
+        milp_candidate = ValueDagCompactor._optimize_candidate_graph_milp(
+            puzzle,
+            nodes,
+            value_to_node,
+            producers,
+            incumbent_program,
+            original_result,
+            False,
+            milp_time_limit,
+        )
+    except RuntimeError:
+        milp_candidate = incumbent_program
+    if len(milp_candidate) < len(incumbent_program):
+        return milp_candidate
+    return ValueDagCompactor._optimize_candidate_graph(
+        puzzle,
+        nodes,
+        value_to_node,
+        producers,
+        incumbent_program,
+        original_result,
+        False,
+    )

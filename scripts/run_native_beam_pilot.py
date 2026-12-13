@@ -35,6 +35,14 @@ def encode_puzzle(puzzle, target_order: str) -> str:
         targets = tuple(reversed(targets))
     elif target_order == "balanced-radix-cost":
         targets = tuple(sorted(targets, key=balanced_radix_cost))
+    elif target_order.startswith("random-"):
+        try:
+            seed = int(target_order.removeprefix("random-"))
+        except ValueError as error:
+            raise ValueError(f"Invalid randomized target order: {target_order}") from error
+        target_list = list(targets)
+        random.Random(seed + sum(puzzle.puzzle_id.encode("ascii"))).shuffle(target_list)
+        targets = tuple(target_list)
     elif target_order != "ascending":
         raise ValueError(f"Unsupported target order: {target_order}")
     fields = [
@@ -238,8 +246,19 @@ def parse_args() -> argparse.Namespace:
     if args.random_count < 0:
         parser.error("the random sample size cannot be negative")
     supported_orders = {"ascending", "descending", "balanced-radix-cost"}
-    if not args.target_orders or not set(args.target_orders).issubset(supported_orders):
-        parser.error("target orders must be ascending, descending, or balanced-radix-cost")
+    valid_orders = all(
+        order in supported_orders
+        or (
+            order.startswith("random-")
+            and order.removeprefix("random-").lstrip("-").isdigit()
+        )
+        for order in args.target_orders
+    )
+    if not args.target_orders or not valid_orders:
+        parser.error(
+            "target orders must be ascending, descending, balanced-radix-cost, "
+            "or random-<integer-seed>"
+        )
     if args.candidate_slack < 0 or args.candidate_limit < 1:
         parser.error("candidate slack must be nonnegative and beam limits must be positive")
     if not args.puzzle_beams or min(args.puzzle_beams) < 1:

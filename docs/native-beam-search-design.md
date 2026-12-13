@@ -172,6 +172,11 @@ puzzles), so the higher budget regressed. The 192/384 setting is the current
 pilot choice, with diminishing returns and a substantial remaining gap to the
 124,842 reference.
 
+The 192/384 budget was also tested with balanced-radix target order. It scored
+263,077 in 221.68 seconds, improving three sampled puzzles by 62 instructions.
+This was 11 instructions worse than ascending order, so ascending remains the
+selected schedule.
+
 ## Pilot finding and next revision
 
 The initial native pilot without quotient-plus-remainder lifts improved four

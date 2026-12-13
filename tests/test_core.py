@@ -160,6 +160,22 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(len(compacted), 3)
         self.assertEqual(simulate(puzzle, compacted).covered_targets, frozenset({24}))
 
+    def test_value_dag_compactor_requires_a_boolean_two_step_flag(self) -> None:
+        puzzle = Puzzle("two-step-flag-type", (2, 5), (24,), 100)
+        program = [
+            Instruction("*", 1, 0, 2),
+            Instruction("*", 2, 0, 3),
+            Instruction("+", 0, 0, 4),
+            Instruction("+", 3, 4, 5),
+        ]
+
+        with self.assertRaisesRegex(ValueError, "boolean"):
+            ValueDagCompactor.optimize(
+                puzzle,
+                program,
+                search_two_step_target_recipes=1,
+            )
+
     def test_dead_code_elimination_removes_unused_instructions(self) -> None:
         puzzle = Puzzle("dead-code", (1, 2), (3,), 9)
         program = [

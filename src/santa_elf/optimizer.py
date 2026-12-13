@@ -228,6 +228,8 @@ class ValueDagCompactor:
         topological depth of their operands; cyclic proposals are rejected later
         by ``_select_producers``.
         """
+        if not isinstance(search_two_step, bool):
+            raise ValueError("search_two_step must be a boolean")
         depths = [0] * len(nodes)
         for node_id, node in enumerate(nodes):
             if node.left is not None and node.right is not None:

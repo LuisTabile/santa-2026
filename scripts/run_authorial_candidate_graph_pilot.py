@@ -1,4 +1,4 @@
-"""Measure recombination of two locally generated candidate value graphs."""
+"""Measure recombination of locally generated candidate value graphs."""
 
 from __future__ import annotations
 
@@ -20,9 +20,43 @@ from santa_elf.submission import (
 
 ROOT = Path(__file__).resolve().parents[1]
 PUZZLES_PATH = ROOT / "data" / "puzzles.csv"
-BASELINE_PATH = ROOT / "artifacts" / "authorial-synthesis-native-beam-pilot.csv"
-ALTERNATE_PATH = ROOT / "artifacts" / "authorial-synthesis-expanded-radices.csv"
-OUTPUT_PATH = ROOT / "artifacts" / "authorial-synthesis-candidate-graph-union-pilot.csv"
+BASELINE_PATH = ROOT / "artifacts" / "authorial-synthesis-milp-longer-pilot.csv"
+ALTERNATE_PATHS = (
+    ROOT / "artifacts" / "authorial-synthesis-expanded-radices.csv",
+    ROOT / "artifacts" / "authorial-synthesis-pollard-factors.csv",
+    ROOT / "artifacts" / "authorial-synthesis-expression-factors.csv",
+    ROOT / "artifacts" / "authorial-synthesis-target-recipe-rewrites.csv",
+    ROOT / "artifacts" / "authorial-synthesis-native-beam-pilot.csv",
+    ROOT / "artifacts" / "authorial-synthesis-radices-256.csv",
+    ROOT / "artifacts" / "authorial-synthesis-hard-target-schedule.csv",
+    ROOT / "artifacts" / "authorial-synthesis-two-step-recipes.csv",
+    ROOT / "artifacts" / "authorial-synthesis-value-dag-compacted.csv",
+    ROOT / "artifacts" / "authorial-synthesis-best-producer-cones.csv",
+    ROOT / "artifacts" / "authorial-synthesis-expanded-factors.csv",
+    ROOT / "artifacts" / "authorial-synthesis-adaptive-basis32.csv",
+    ROOT / "artifacts" / "authorial-synthesis-adaptive-radix.csv",
+    ROOT / "artifacts" / "authorial-synthesis-dense-radix.csv",
+    ROOT / "artifacts" / "authorial-synthesis-dynamic-order.csv",
+    ROOT / "artifacts" / "authorial-synthesis-dynamic-seed16.csv",
+    ROOT / "artifacts" / "authorial-synthesis-dynamic-seed8.csv",
+    ROOT / "artifacts" / "authorial-synthesis-easy-first.csv",
+    ROOT / "artifacts" / "authorial-synthesis-expanded-factor-merge.csv",
+    ROOT / "artifacts" / "authorial-synthesis-future-retention.csv",
+    ROOT / "artifacts" / "authorial-synthesis-persistent-closure.csv",
+    ROOT / "artifacts" / "authorial-synthesis-radices-128.csv",
+    ROOT / "artifacts" / "authorial-synthesis-reverse-anchor-sample.csv",
+    ROOT / "artifacts" / "authorial-synthesis-seed40.csv",
+    ROOT / "artifacts" / "authorial-synthesis-signed-radix128.csv",
+    ROOT / "artifacts" / "authorial-synthesis-wide-radix.csv",
+    ROOT / "artifacts" / "authorial-synthesis-factorized.csv",
+    ROOT / "artifacts" / "authorial-synthesis-expression-factor-offsets.partial.csv",
+    ROOT / "artifacts" / "authorial-synthesis-shared-expression-factors-cost2.partial.csv",
+    ROOT / "artifacts" / "authorial-synthesis-shared-expression-factors-cost3.partial.csv",
+    ROOT / "artifacts" / "authorial-synthesis-starting-value-radices.partial.csv",
+    ROOT / "artifacts" / "authorial-synthesis-selective-radix.partial.csv",
+    ROOT / "artifacts" / "authorial-synthesis-radix128.csv",
+)
+OUTPUT_PATH = ROOT / "artifacts" / "authorial-synthesis-milp-longer-full.csv"
 SEED = 20261213
 
 
@@ -48,11 +82,11 @@ def select_sample(puzzles, baseline, *, hard_count: int, random_count: int):
 
 
 def optimize_one(job: tuple) -> tuple[str, list, int, int]:
-    """Rebuild a puzzle from the union of its two local arithmetic DAGs."""
-    puzzle, baseline_program, alternate_program, strategy, time_limit = job
+    """Rebuild a puzzle from the union of local arithmetic DAGs."""
+    puzzle, candidate_programs, strategy, time_limit = job
     candidate = ValueDagCompactor.optimize_candidates(
         puzzle,
-        (baseline_program, alternate_program),
+        candidate_programs,
         search_two_step_target_recipes=False,
         producer_strategy=strategy,
         milp_time_limit=time_limit,
@@ -60,19 +94,22 @@ def optimize_one(job: tuple) -> tuple[str, list, int, int]:
     result = simulate(puzzle, candidate)
     if result.covered_targets != frozenset(puzzle.targets):
         raise AssertionError(f"Graph union lost target coverage for {puzzle.puzzle_id}")
-    return puzzle.puzzle_id, candidate, len(candidate), len(baseline_program)
+    return puzzle.puzzle_id, candidate, len(candidate), len(candidate_programs[0])
 
 
 def run_pilot(args: argparse.Namespace) -> None:
     """Run the fixed authorial graph-union ablation and validate its CSV."""
     puzzles = load_puzzles(PUZZLES_PATH)
     baseline = read_submission(BASELINE_PATH)
-    alternate = read_submission(ALTERNATE_PATH)
     puzzle_ids = {puzzle.puzzle_id for puzzle in puzzles}
-    if set(baseline) != puzzle_ids or set(alternate) != puzzle_ids:
-        raise ValueError("Authorial candidate IDs do not match the scored puzzle set")
+    if set(baseline) != puzzle_ids:
+        raise ValueError("Authorial baseline IDs do not match the scored puzzle set")
     validate_submission(puzzles, BASELINE_PATH)
-    validate_submission(puzzles, ALTERNATE_PATH)
+    alternates = [read_submission(path) for path in ALTERNATE_PATHS]
+    for path, alternate in zip(ALTERNATE_PATHS, alternates, strict=True):
+        if set(alternate) != puzzle_ids:
+            raise ValueError(f"Authorial candidate IDs do not match for {path.name}")
+        validate_submission(puzzles, path)
 
     sample = select_sample(
         puzzles,
@@ -85,8 +122,8 @@ def run_pilot(args: argparse.Namespace) -> None:
     jobs = [
         (
             puzzle,
-            baseline[puzzle.puzzle_id],
-            alternate[puzzle.puzzle_id],
+            [baseline[puzzle.puzzle_id]]
+            + [candidate[puzzle.puzzle_id] for candidate in alternates],
             args.strategy,
             args.milp_time_limit,
         )

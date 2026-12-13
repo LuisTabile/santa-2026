@@ -39,6 +39,8 @@ class ValueDagCompactor:
         program: Iterable[Instruction],
         *,
         search_two_step_target_recipes: bool = False,
+        two_step_anchor_limit: int = 256,
+        producer_search_limit: int = 4,
     ) -> list[Instruction]:
         """Deduplicate equal values, retain target ancestors, and reallocate registers.
 
@@ -51,6 +53,18 @@ class ValueDagCompactor:
         instructions = tuple(program)
         if not isinstance(search_two_step_target_recipes, bool):
             raise ValueError("Target-recipe search flag must be boolean")
+        if (
+            isinstance(two_step_anchor_limit, bool)
+            or not isinstance(two_step_anchor_limit, int)
+            or two_step_anchor_limit < 1
+        ):
+            raise ValueError("Two-step anchor limit must be a positive integer")
+        if (
+            isinstance(producer_search_limit, bool)
+            or not isinstance(producer_search_limit, int)
+            or producer_search_limit < 1
+        ):
+            raise ValueError("Producer search limit must be a positive integer")
         original_result = simulate(puzzle, instructions)
         nodes: list[_ValueNode] = []
         value_to_node: dict[int, int] = {}
@@ -120,6 +134,8 @@ class ValueDagCompactor:
             list(instructions),
             original_result,
             search_two_step_target_recipes,
+            two_step_anchor_limit,
+            producer_search_limit,
         )
 
     @staticmethod
@@ -131,6 +147,8 @@ class ValueDagCompactor:
         search_internal_rewrites: bool = False,
         internal_anchor_limit: int = 128,
         internal_producer_limit: int = 8,
+        two_step_anchor_limit: int = 256,
+        producer_search_limit: int = 4,
         producer_strategy: str = "greedy",
         milp_time_limit: float = 10.0,
     ) -> list[Instruction]:
@@ -145,6 +163,18 @@ class ValueDagCompactor:
             raise ValueError("Target-recipe search flag must be boolean")
         if not isinstance(search_internal_rewrites, bool):
             raise ValueError("Internal-rewrite search flag must be boolean")
+        if (
+            isinstance(two_step_anchor_limit, bool)
+            or not isinstance(two_step_anchor_limit, int)
+            or two_step_anchor_limit < 1
+        ):
+            raise ValueError("Two-step anchor limit must be a positive integer")
+        if (
+            isinstance(producer_search_limit, bool)
+            or not isinstance(producer_search_limit, int)
+            or producer_search_limit < 1
+        ):
+            raise ValueError("Producer search limit must be a positive integer")
         if (
             isinstance(internal_anchor_limit, bool)
             or not isinstance(internal_anchor_limit, int)
@@ -190,6 +220,7 @@ class ValueDagCompactor:
                 results[incumbent_index],
                 search_two_step_target_recipes,
                 milp_time_limit,
+                two_step_anchor_limit,
             )
             if len(milp_candidate) < len(incumbent):
                 return milp_candidate
@@ -201,6 +232,8 @@ class ValueDagCompactor:
             incumbent,
             results[incumbent_index],
             search_two_step_target_recipes,
+            two_step_anchor_limit,
+            producer_search_limit,
         )
 
     @staticmethod
@@ -213,6 +246,7 @@ class ValueDagCompactor:
         original_result,
         search_two_step_target_recipes: bool,
         time_limit: float,
+        two_step_anchor_limit: int = 256,
     ) -> list[Instruction]:
         """Choose a minimum-size acyclic producer graph with a binary MILP."""
         try:
@@ -231,6 +265,7 @@ class ValueDagCompactor:
             value_to_node,
             puzzle.value_limit,
             search_two_step_target_recipes,
+            two_step_anchor_limit,
         )
         starting_nodes = {
             node_id for node_id, node in enumerate(nodes) if node.operator is None
@@ -536,6 +571,8 @@ class ValueDagCompactor:
         incumbent: list[Instruction],
         original_result,
         search_two_step_target_recipes: bool,
+        two_step_anchor_limit: int = 256,
+        producer_search_limit: int = 4,
     ) -> list[Instruction]:
         """Select and compile an acyclic producer graph from candidate inputs."""
         target_nodes = {value_to_node[target] for target in puzzle.targets}
@@ -551,6 +588,7 @@ class ValueDagCompactor:
             value_to_node,
             puzzle.value_limit,
             search_two_step_target_recipes,
+            two_step_anchor_limit,
         )
         best = ValueDagCompactor._compile_best(
             puzzle, selected_nodes, retained, topological_order, incumbent, original_result
@@ -560,7 +598,7 @@ class ValueDagCompactor:
             changed = False
             for node_id in sorted(retained):
                 options = producers.get(node_id, ())
-                for producer_index in range(1, min(len(options), 5)):
+                for producer_index in range(1, min(len(options), producer_search_limit + 1)):
                     trial_choices = choices.copy()
                     trial_choices[node_id] = producer_index
                     trial = ValueDagCompactor._select_producers(
@@ -593,7 +631,7 @@ class ValueDagCompactor:
             mutations: list[tuple[int, int, int]] = []
             for node_id in sorted(retained):
                 options = producers.get(node_id, ())
-                for producer_index in range(1, min(len(options), 5)):
+                for producer_index in range(1, min(len(options), producer_search_limit + 1)):
                     trial_choices = choices.copy()
                     trial_choices[node_id] = producer_index
                     trial = ValueDagCompactor._select_producers(
@@ -647,6 +685,7 @@ class ValueDagCompactor:
         value_to_node: dict[int, int],
         value_limit: int,
         search_two_step: bool = False,
+        two_step_anchor_limit: int = 256,
     ) -> None:
         """Add short target recipes using values already observed in the input DAG.
 
@@ -657,12 +696,45 @@ class ValueDagCompactor:
         """
         if not isinstance(search_two_step, bool):
             raise ValueError("search_two_step must be a boolean")
+        if (
+            isinstance(two_step_anchor_limit, bool)
+            or not isinstance(two_step_anchor_limit, int)
+            or two_step_anchor_limit < 1
+        ):
+            raise ValueError("two_step_anchor_limit must be a positive integer")
         depths = [0] * len(nodes)
         for node_id, node in enumerate(nodes):
             if node.left is not None and node.right is not None:
                 depths[node_id] = 1 + max(depths[node.left], depths[node.right])
 
         values = tuple(value_to_node)
+        two_step_values = values
+        if search_two_step and len(values) > two_step_anchor_limit:
+            fanout: Counter[int] = Counter()
+            for options in producers.values():
+                for producer in options:
+                    fanout[producer.left] += 1
+                    fanout[producer.right] += 1
+            starts = {
+                node_id
+                for node_id, node in enumerate(nodes)
+                if node.operator is None
+            }
+            required = starts | targets
+            ranked_nodes = sorted(
+                value_to_node.values(),
+                key=lambda node_id: (
+                    -fanout[node_id],
+                    depths[node_id],
+                    nodes[node_id].value.bit_length(),
+                    nodes[node_id].value,
+                ),
+            )
+            selected_nodes = required | set(ranked_nodes[:two_step_anchor_limit])
+            two_step_values = tuple(
+                nodes[node_id].value
+                for node_id in sorted(selected_nodes, key=lambda item: nodes[item].value)
+            )
         two_step_recipes: dict[int, set[_ValueProducer]] = {}
         if search_two_step:
             helper_uses: dict[int, set[tuple[int, str, int]]] = {}
@@ -671,7 +743,7 @@ class ValueDagCompactor:
                 if nodes[target_node].operator is None:
                     continue
                 uses = helper_uses.setdefault(target_node, set())
-                for anchor_value in values:
+                for anchor_value in two_step_values:
                     anchor_node = value_to_node[anchor_value]
                     complements: list[tuple[int, str]] = []
                     if anchor_value < target:
@@ -698,9 +770,9 @@ class ValueDagCompactor:
             helper_producers: dict[int, set[_ValueProducer]] = {
                 value: set() for value in helper_values
             }
-            for left_index, left_value in enumerate(values):
+            for left_index, left_value in enumerate(two_step_values):
                 left_node = value_to_node[left_value]
-                for right_value in values[: left_index + 1]:
+                for right_value in two_step_values[: left_index + 1]:
                     right_node = value_to_node[right_value]
                     if left_value + right_value <= value_limit:
                         result = left_value + right_value

@@ -99,6 +99,8 @@ def optimize_one(job: tuple) -> tuple[str, list, int, int]:
         search_internal,
         internal_anchor_limit,
         internal_producer_limit,
+        two_step_anchor_limit,
+        producer_search_limit,
     ) = job
     candidate = ValueDagCompactor.optimize_candidates(
         puzzle,
@@ -107,6 +109,8 @@ def optimize_one(job: tuple) -> tuple[str, list, int, int]:
         search_internal_rewrites=search_internal,
         internal_anchor_limit=internal_anchor_limit,
         internal_producer_limit=internal_producer_limit,
+        two_step_anchor_limit=two_step_anchor_limit,
+        producer_search_limit=producer_search_limit,
         producer_strategy=strategy,
         milp_time_limit=time_limit,
     )
@@ -157,6 +161,8 @@ def run_pilot(args: argparse.Namespace) -> None:
             args.internal_rewrites,
             args.internal_anchor_limit,
             args.internal_producer_limit,
+            args.two_step_anchor_limit,
+            args.producer_search_limit,
         )
         for puzzle in sample
     ]
@@ -205,6 +211,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--milp-time-limit", type=float, default=10.0)
     parser.add_argument("--internal-anchor-limit", type=int, default=128)
     parser.add_argument("--internal-producer-limit", type=int, default=8)
+    parser.add_argument("--two-step-anchor-limit", type=int, default=256)
+    parser.add_argument("--producer-search-limit", type=int, default=4)
     parser.add_argument(
         "--two-step",
         action="store_true",
@@ -229,6 +237,8 @@ def parse_args() -> argparse.Namespace:
         or args.milp_time_limit <= 0
         or args.internal_anchor_limit < 1
         or args.internal_producer_limit < 1
+        or args.two_step_anchor_limit < 1
+        or args.producer_search_limit < 1
     ):
         parser.error("hard-count and workers must be positive; random-count cannot be negative")
     return args

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from math import isfinite
 
 from .models import Instruction, Puzzle
 from .simulator import ProgramError, simulate
@@ -111,11 +112,324 @@ class ValueDagCompactor:
             register_nodes[instruction.destination] = node_id
             register_values[instruction.destination] = value
 
+        return ValueDagCompactor._optimize_candidate_graph(
+            puzzle,
+            nodes,
+            value_to_node,
+            producers,
+            list(instructions),
+            original_result,
+            search_two_step_target_recipes,
+        )
+
+    @staticmethod
+    def optimize_candidates(
+        puzzle: Puzzle,
+        candidate_programs: Iterable[Iterable[Instruction]],
+        *,
+        search_two_step_target_recipes: bool = False,
+        producer_strategy: str = "greedy",
+        milp_time_limit: float = 10.0,
+    ) -> list[Instruction]:
+        """Compact a union of exact-replay-valid, locally generated candidates.
+
+        The method combines value producers from independent authorial solver
+        runs, then compiles and replays the selected target graph. Candidate
+        programs are search inputs only; the returned program is synthesized
+        from the union graph and does not copy any row from an external source.
+        """
+        if not isinstance(search_two_step_target_recipes, bool):
+            raise ValueError("Target-recipe search flag must be boolean")
+        if producer_strategy not in {"greedy", "milp"}:
+            raise ValueError("producer_strategy must be 'greedy' or 'milp'")
+        if not isfinite(milp_time_limit) or milp_time_limit <= 0:
+            raise ValueError("MILP time limit must be finite and positive")
+        programs = [tuple(program) for program in candidate_programs]
+        if not programs:
+            raise ValueError("At least one candidate program is required")
+        results = [simulate(puzzle, program) for program in programs]
+        expected_coverage = results[0].covered_targets
+        if any(result.covered_targets != expected_coverage for result in results[1:]):
+            raise ValueError("All candidate programs must cover the same target set")
+        incumbent_index = min(range(len(programs)), key=lambda index: len(programs[index]))
+        incumbent = list(programs[incumbent_index])
+        nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+            puzzle, programs
+        )
+        if producer_strategy == "milp":
+            milp_candidate = ValueDagCompactor._optimize_candidate_graph_milp(
+                puzzle,
+                nodes,
+                value_to_node,
+                producers,
+                incumbent,
+                results[incumbent_index],
+                search_two_step_target_recipes,
+                milp_time_limit,
+            )
+            if len(milp_candidate) < len(incumbent):
+                return milp_candidate
+        return ValueDagCompactor._optimize_candidate_graph(
+            puzzle,
+            nodes,
+            value_to_node,
+            producers,
+            incumbent,
+            results[incumbent_index],
+            search_two_step_target_recipes,
+        )
+
+    @staticmethod
+    def _optimize_candidate_graph_milp(
+        puzzle: Puzzle,
+        nodes: list[_ValueNode],
+        value_to_node: dict[int, int],
+        producers: dict[int, list[_ValueProducer]],
+        incumbent: list[Instruction],
+        original_result,
+        search_two_step_target_recipes: bool,
+        time_limit: float,
+    ) -> list[Instruction]:
+        """Choose a minimum-size acyclic producer graph with a binary MILP."""
+        try:
+            from scipy.optimize import Bounds, LinearConstraint, milp
+            from scipy.sparse import coo_matrix
+        except ImportError as error:
+            raise RuntimeError(
+                "MILP producer selection requires the 'optimization' extra (SciPy)"
+            ) from error
+
+        target_nodes = {value_to_node[target] for target in puzzle.targets}
+        ValueDagCompactor._add_target_rewrites(
+            nodes,
+            producers,
+            target_nodes,
+            value_to_node,
+            puzzle.value_limit,
+            search_two_step_target_recipes,
+        )
+        starting_nodes = {
+            node_id for node_id, node in enumerate(nodes) if node.operator is None
+        }
+        recipe_variables = [
+            (node_id, producer_index)
+            for node_id in range(len(nodes))
+            if node_id not in starting_nodes
+            for producer_index, _ in enumerate(producers.get(node_id, ()))
+        ]
+        node_count = len(nodes)
+        recipe_count = len(recipe_variables)
+        value_variables = {node_id: node_id for node_id in range(node_count)}
+        recipe_offset = node_count
+        recipe_variable = {
+            pair: recipe_offset + index for index, pair in enumerate(recipe_variables)
+        }
+        order_offset = node_count + recipe_count
+        variable_count = order_offset + node_count
+        big_m = node_count + 1
+
+        lower_bounds = [0.0] * variable_count
+        upper_bounds = [1.0] * (node_count + recipe_count) + [
+            float(node_count)
+        ] * node_count
+        for node_id in starting_nodes:
+            lower_bounds[value_variables[node_id]] = 1.0
+            upper_bounds[value_variables[node_id]] = 1.0
+            upper_bounds[order_offset + node_id] = 0.0
+        for target_node in target_nodes:
+            lower_bounds[value_variables[target_node]] = 1.0
+            upper_bounds[value_variables[target_node]] = 1.0
+
+        objective = [0.0] * variable_count
+        for node_id in range(node_count):
+            if node_id not in starting_nodes:
+                objective[value_variables[node_id]] = 1.0
+
+        row_indices: list[int] = []
+        column_indices: list[int] = []
+        coefficients: list[float] = []
+        constraint_lower: list[float] = []
+        constraint_upper: list[float] = []
+
+        def add_constraint(
+            terms: Iterable[tuple[int, float]],
+            lower: float = -float("inf"),
+            upper: float = float("inf"),
+        ) -> None:
+            row = len(constraint_lower)
+            for column, coefficient in terms:
+                row_indices.append(row)
+                column_indices.append(column)
+                coefficients.append(coefficient)
+            constraint_lower.append(lower)
+            constraint_upper.append(upper)
+
+        for node_id in range(node_count):
+            if node_id in starting_nodes:
+                continue
+            options = producers.get(node_id, ())
+            if not options:
+                upper_bounds[value_variables[node_id]] = 0.0
+                continue
+            add_constraint(
+                [
+                    *((recipe_variable[node_id, index], 1.0) for index in range(len(options))),
+                    (value_variables[node_id], -1.0),
+                ],
+                lower=0.0,
+                upper=0.0,
+            )
+            for producer_index, producer in enumerate(options):
+                recipe_index = recipe_variable[node_id, producer_index]
+                for dependency in {producer.left, producer.right}:
+                    add_constraint(
+                        ((recipe_index, 1.0), (value_variables[dependency], -1.0)),
+                        upper=0.0,
+                    )
+                    add_constraint(
+                        (
+                            (order_offset + node_id, 1.0),
+                            (order_offset + dependency, -1.0),
+                            (recipe_index, -float(big_m)),
+                        ),
+                        lower=1.0 - big_m,
+                    )
+
+        constraints = LinearConstraint(
+            coo_matrix(
+                (coefficients, (row_indices, column_indices)),
+                shape=(len(constraint_lower), variable_count),
+            ).tocsr(),
+            constraint_lower,
+            constraint_upper,
+        )
+        solution = milp(
+            objective,
+            integrality=[1] * (node_count + recipe_count) + [0] * node_count,
+            bounds=Bounds(lower_bounds, upper_bounds),
+            constraints=constraints,
+            options={"time_limit": time_limit},
+        )
+        if solution.x is None:
+            return incumbent
+
+        selected_nodes = nodes.copy()
+        retained = {
+            node_id
+            for node_id in range(node_count)
+            if solution.x[value_variables[node_id]] > 0.5
+        }
+        for node_id in retained.difference(starting_nodes):
+            options = producers.get(node_id, ())
+            chosen = next(
+                (
+                    producer
+                    for producer_index, producer in enumerate(options)
+                    if solution.x[recipe_variable[node_id, producer_index]] > 0.5
+                ),
+                None,
+            )
+            if chosen is None:
+                return incumbent
+            selected_nodes[node_id] = _ValueNode(
+                nodes[node_id].value,
+                chosen.operator,
+                chosen.left,
+                chosen.right,
+            )
+        topological_order = sorted(
+            retained,
+            key=lambda node_id: (solution.x[order_offset + node_id], node_id),
+        )
+        return ValueDagCompactor._compile_best(
+            puzzle,
+            selected_nodes,
+            retained,
+            topological_order,
+            incumbent,
+            original_result,
+        )
+
+    @staticmethod
+    def _build_candidate_graph(
+        puzzle: Puzzle,
+        programs: Iterable[Iterable[Instruction]],
+    ) -> tuple[list[_ValueNode], dict[int, int], dict[int, list[_ValueProducer]]]:
+        """Extract and merge value producers from several valid programs."""
+        nodes: list[_ValueNode] = []
+        value_to_node: dict[int, int] = {}
+        producers: dict[int, list[_ValueProducer]] = {}
+        for value in puzzle.starting_values:
+            if value not in value_to_node:
+                value_to_node[value] = len(nodes)
+                nodes.append(_ValueNode(value))
+        start_nodes = [value_to_node[value] for value in puzzle.starting_values]
+
+        for program in programs:
+            register_nodes = start_nodes + [-1] * (
+                puzzle.registers - len(puzzle.starting_values)
+            )
+            register_values: list[int | None] = list(puzzle.starting_values) + [None] * (
+                puzzle.registers - len(puzzle.starting_values)
+            )
+            for instruction in program:
+                left_value = register_values[instruction.source_a]
+                right_value = register_values[instruction.source_b]
+                if left_value is None or right_value is None:
+                    raise AssertionError(
+                        "Validated candidate unexpectedly reads an undefined register"
+                    )
+                if instruction.operator == "+":
+                    value = left_value + right_value
+                elif instruction.operator == "-":
+                    value = left_value - right_value
+                elif instruction.operator == "*":
+                    value = left_value * right_value
+                else:
+                    value = left_value // right_value
+
+                producer = _ValueProducer(
+                    instruction.operator,
+                    register_nodes[instruction.source_a],
+                    register_nodes[instruction.source_b],
+                )
+                node_id = value_to_node.get(value)
+                if node_id is None:
+                    node_id = len(nodes)
+                    nodes.append(
+                        _ValueNode(
+                            value,
+                            producer.operator,
+                            producer.left,
+                            producer.right,
+                        )
+                    )
+                    value_to_node[value] = node_id
+                    producers[node_id] = [producer]
+                elif nodes[node_id].operator is not None:
+                    options = producers.setdefault(node_id, [])
+                    if producer not in options:
+                        options.append(producer)
+                register_nodes[instruction.destination] = node_id
+                register_values[instruction.destination] = value
+        return nodes, value_to_node, producers
+
+    @staticmethod
+    def _optimize_candidate_graph(
+        puzzle: Puzzle,
+        nodes: list[_ValueNode],
+        value_to_node: dict[int, int],
+        producers: dict[int, list[_ValueProducer]],
+        incumbent: list[Instruction],
+        original_result,
+        search_two_step_target_recipes: bool,
+    ) -> list[Instruction]:
+        """Select and compile an acyclic producer graph from candidate inputs."""
         target_nodes = {value_to_node[target] for target in puzzle.targets}
         choices: dict[int, int] = {}
         selected = ValueDagCompactor._select_producers(nodes, producers, target_nodes, choices)
         if selected is None:
-            return list(instructions)
+            return incumbent
         selected_nodes, retained, topological_order = selected
         ValueDagCompactor._add_target_rewrites(
             nodes,
@@ -126,13 +440,12 @@ class ValueDagCompactor:
             search_two_step_target_recipes,
         )
         best = ValueDagCompactor._compile_best(
-            puzzle, selected_nodes, retained, topological_order, list(instructions), original_result
+            puzzle, selected_nodes, retained, topological_order, incumbent, original_result
         )
 
         while True:
             changed = False
-            active_nodes = sorted(retained)
-            for node_id in active_nodes:
+            for node_id in sorted(retained):
                 options = producers.get(node_id, ())
                 for producer_index in range(1, min(len(options), 5)):
                     trial_choices = choices.copy()
@@ -176,7 +489,6 @@ class ValueDagCompactor:
                     if trial is not None:
                         _, trial_retained, _ = trial
                         mutations.append((len(trial_retained), node_id, producer_index))
-
             mutations.sort()
             mutations = mutations[:8]
             for mutation_index, (_, first_node, first_producer) in enumerate(mutations):
@@ -197,7 +509,7 @@ class ValueDagCompactor:
                         trial_nodes,
                         trial_retained,
                         trial_order,
-                        list(instructions),
+                        incumbent,
                         original_result,
                     )
                     if len(candidate) < len(best):

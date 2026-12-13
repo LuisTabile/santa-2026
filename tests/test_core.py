@@ -125,6 +125,76 @@ class SolverTests(unittest.TestCase):
             frozenset(puzzle.targets),
         )
 
+    def test_value_dag_compactor_merges_local_candidate_producers(self) -> None:
+        puzzle = Puzzle("candidate-graph-union", (2, 3, 10), (7, 70), 100)
+        first = [
+            Instruction("+", 0, 1, 3),
+            Instruction("+", 3, 0, 4),
+            Instruction("-", 2, 1, 5),
+            Instruction("*", 4, 2, 6),
+        ]
+        second = [
+            Instruction("-", 2, 1, 3),
+            Instruction("*", 3, 2, 4),
+        ]
+
+        nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+            puzzle, (first, second)
+        )
+        self.assertEqual(len(producers[value_to_node[7]]), 2)
+
+        compacted = ValueDagCompactor.optimize_candidates(puzzle, (first, second))
+
+        self.assertLessEqual(len(compacted), min(len(first), len(second)))
+        self.assertEqual(
+            simulate(puzzle, compacted).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
+    def test_value_dag_compactor_rejects_invalid_candidate_graph_inputs(self) -> None:
+        puzzle = Puzzle("invalid-candidate-graph", (2,), (4,), 10)
+        valid = [Instruction("*", 0, 0, 1)]
+        invalid = [Instruction("+", 0, 1, 2)]
+
+        with self.assertRaisesRegex(ValueError, "undefined"):
+            ValueDagCompactor.optimize_candidates(puzzle, (valid, invalid))
+
+    def test_value_dag_compactor_milp_preserves_validity_and_incumbent(self) -> None:
+        puzzle = Puzzle("milp-candidate-graph", (2, 3, 10), (7, 70), 100)
+        first = [
+            Instruction("+", 0, 1, 3),
+            Instruction("+", 3, 0, 4),
+            Instruction("-", 2, 1, 5),
+            Instruction("*", 4, 2, 6),
+        ]
+        second = [
+            Instruction("-", 2, 1, 3),
+            Instruction("*", 3, 2, 4),
+        ]
+
+        compacted = ValueDagCompactor.optimize_candidates(
+            puzzle, (first, second), producer_strategy="milp", milp_time_limit=2.0
+        )
+
+        self.assertLessEqual(len(compacted), len(second))
+        self.assertEqual(
+            simulate(puzzle, compacted).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
+    def test_value_dag_compactor_rejects_invalid_milp_options(self) -> None:
+        puzzle = Puzzle("milp-options", (2,), (4,), 10)
+        program = [Instruction("*", 0, 0, 1)]
+
+        with self.assertRaisesRegex(ValueError, "producer_strategy"):
+            ValueDagCompactor.optimize_candidates(
+                puzzle, (program,), producer_strategy="unknown"
+            )
+        with self.assertRaisesRegex(ValueError, "time limit"):
+            ValueDagCompactor.optimize_candidates(
+                puzzle, (program,), milp_time_limit=float("nan")
+            )
+
     def test_value_dag_compactor_discovers_an_unobserved_target_recipe(self) -> None:
         puzzle = Puzzle("new-target-recipe", (2, 5), (8, 10, 18), 100)
         program = [

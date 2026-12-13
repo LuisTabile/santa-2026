@@ -161,6 +161,17 @@ code path was discarded. These results suggest that modestly increasing the
 starting anchor pool helps this sample, while deeper search and wider local
 expression depth do not pay for their extra work.
 
+Increasing the seed and anchor budgets again improved the same pilot. At 128
+seeds and 256 anchors, the candidate scored 263,081 (58 instructions saved on
+three puzzles) in 106.14 seconds. At 192 seeds and 384 anchors, it scored
+**263,066** (73 saved on four puzzles) in 227.22 seconds; the improved
+programs were `scored_0046` (44 to 37), `scored_0367` (196 to 184),
+`scored_0196` (43 to 32), and `scored_0547` (176 to 133). The 256-seed,
+512-anchor run took 367.09 seconds and scored 263,080 (59 saved on three
+puzzles), so the higher budget regressed. The 192/384 setting is the current
+pilot choice, with diminishing returns and a substantial remaining gap to the
+124,842 reference.
+
 ## Pilot finding and next revision
 
 The initial native pilot without quotient-plus-remainder lifts improved four

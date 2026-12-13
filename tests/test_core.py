@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from santa_elf.models import Instruction, Puzzle, PuzzleError
-from santa_elf.optimizer import DeadCodeEliminator, ValueDagCompactor
+from santa_elf.optimizer import DeadCodeEliminator, ValueDagCompactor, _ValueNode
 from santa_elf.simulator import ProgramError, simulate
 from santa_elf.solver import (
     AuthorialSynthesisSolver,
@@ -87,6 +87,26 @@ class SolverTests(unittest.TestCase):
         program = [Instruction("*", 0, 0, 1)]
 
         self.assertEqual(ValueDagCompactor.optimize(puzzle, program), program)
+
+    def test_value_dag_pressure_schedule_is_topological(self) -> None:
+        nodes = [
+            _ValueNode(1),
+            _ValueNode(2),
+            _ValueNode(3, "+", 0, 1),
+            _ValueNode(5, "+", 2, 1),
+            _ValueNode(4, "*", 1, 1),
+            _ValueNode(9, "+", 3, 4),
+        ]
+        retained = set(range(len(nodes)))
+
+        schedule = ValueDagCompactor._pressure_order(nodes, retained)
+        positions = {node_id: position for position, node_id in enumerate(schedule)}
+
+        self.assertEqual(set(schedule), {2, 3, 4, 5})
+        for node_id in schedule:
+            for dependency in (nodes[node_id].left, nodes[node_id].right):
+                if dependency in positions:
+                    self.assertLess(positions[dependency], positions[node_id])
 
     def test_dead_code_elimination_removes_unused_instructions(self) -> None:
         puzzle = Puzzle("dead-code", (1, 2), (3,), 9)

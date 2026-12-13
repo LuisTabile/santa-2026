@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -20,7 +21,7 @@ class _ValueNode:
 
 
 class ValueDagCompactor:
-    """Rebuild a program after sharing repeated intermediate values."""
+    """Rebuild a program after sharing values and lowering register pressure."""
 
     @staticmethod
     def optimize(
@@ -91,23 +92,109 @@ class ValueDagCompactor:
                     retained.add(dependency)
                     pending.append(dependency)
 
-        last_use = {node_id: -1 for node_id in retained}
-        for node_id in sorted(retained):
+        schedules = [sorted(retained), ValueDagCompactor._pressure_order(nodes, retained)]
+        best = list(instructions)
+        for schedule in schedules:
+            compacted = ValueDagCompactor._compile_schedule(
+                puzzle, nodes, retained, schedule
+            )
+            if compacted is None or len(compacted) >= len(best):
+                continue
+            try:
+                result = simulate(puzzle, compacted)
+            except ProgramError:
+                continue
+            if result.covered_targets == original_result.covered_targets:
+                best = compacted
+        return best
+
+    @staticmethod
+    def _pressure_order(nodes: list[_ValueNode], retained: set[int]) -> list[int]:
+        """Topologically schedule retained operations to release values early."""
+        operations = {
+            node_id for node_id in retained if nodes[node_id].operator is not None
+        }
+        remaining_uses: Counter[int] = Counter()
+        for node_id in operations:
             node = nodes[node_id]
             for dependency in (node.left, node.right):
                 if dependency is not None:
-                    last_use[dependency] = max(last_use[dependency], node_id)
+                    remaining_uses[dependency] += 1
+
+        emitted = {node_id for node_id in retained if nodes[node_id].operator is None}
+        live = {node_id for node_id in emitted if remaining_uses[node_id]}
+        schedule: list[int] = []
+        unscheduled = operations.copy()
+        while len(schedule) < len(operations):
+            ready = [
+                node_id
+                for node_id in unscheduled
+                if all(
+                    dependency in emitted
+                    for dependency in (nodes[node_id].left, nodes[node_id].right)
+                    if dependency is not None
+                )
+            ]
+            if not ready:
+                raise AssertionError("Value DAG contains a cycle")
+
+            def projected_live_count(node_id: int) -> tuple[int, int, int]:
+                node = nodes[node_id]
+                dependencies = [node.left, node.right]
+                next_live = len(live)
+                for dependency in dependencies:
+                    if dependency is not None and remaining_uses[dependency] == 1:
+                        next_live -= 1
+                if remaining_uses[node_id]:
+                    next_live += 1
+                return next_live, -remaining_uses[node_id], node_id
+
+            selected = min(ready, key=projected_live_count)
+            node = nodes[selected]
+            for dependency in (node.left, node.right):
+                if dependency is None:
+                    continue
+                remaining_uses[dependency] -= 1
+                if not remaining_uses[dependency]:
+                    live.discard(dependency)
+            emitted.add(selected)
+            unscheduled.remove(selected)
+            if remaining_uses[selected]:
+                live.add(selected)
+            schedule.append(selected)
+        return schedule
+
+    @staticmethod
+    def _compile_schedule(
+        puzzle: Puzzle,
+        nodes: list[_ValueNode],
+        retained: set[int],
+        schedule: list[int],
+    ) -> list[Instruction] | None:
+        """Allocate the selected DAG schedule into physical registers."""
+        positions = {node_id: index for index, node_id in enumerate(schedule)}
+        last_use = {node_id: -1 for node_id in retained}
+        for node_id in schedule:
+            node = nodes[node_id]
+            for dependency in (node.left, node.right):
+                if dependency is not None:
+                    last_use[dependency] = max(last_use[dependency], positions[node_id])
 
         node_to_register: dict[int, int] = {}
         register_to_node: list[int | None] = [None] * puzzle.registers
+        starting_nodes = {
+            node.value: node_id
+            for node_id, node in enumerate(nodes)
+            if node.operator is None
+        }
         for register, value in enumerate(puzzle.starting_values):
-            node_id = value_to_node[value]
+            node_id = starting_nodes[value]
             if node_id not in node_to_register:
                 node_to_register[node_id] = register
                 register_to_node[register] = node_id
 
         compacted: list[Instruction] = []
-        for node_id in sorted(retained):
+        for position, node_id in enumerate(schedule):
             node = nodes[node_id]
             if node.operator is None:
                 continue
@@ -115,13 +202,10 @@ class ValueDagCompactor:
             left_register = node_to_register.get(node.left)
             right_register = node_to_register.get(node.right)
             if left_register is None or right_register is None:
-                return list(instructions)
+                return None
 
             for register, previous_node in enumerate(register_to_node):
-                if (
-                    previous_node is not None
-                    and last_use.get(previous_node, -1) < node_id
-                ):
+                if previous_node is not None and last_use.get(previous_node, -1) < position:
                     register_to_node[register] = None
                     node_to_register.pop(previous_node, None)
 
@@ -129,17 +213,14 @@ class ValueDagCompactor:
                 owner = register_to_node[register]
                 if owner is None:
                     return (0 if register >= len(puzzle.starting_values) else 1, register)
-                if last_use.get(owner, -1) <= node_id:
+                if last_use.get(owner, -1) <= position:
                     return (2 if register in (left_register, right_register) else 3, register)
                 return (4, register)
 
-            destination = min(
-                range(puzzle.registers),
-                key=destination_rank,
-            )
+            destination = min(range(puzzle.registers), key=destination_rank)
             owner = register_to_node[destination]
-            if owner is not None and last_use.get(owner, -1) > node_id:
-                return list(instructions)
+            if owner is not None and last_use.get(owner, -1) > position:
+                return None
             if owner is not None:
                 node_to_register.pop(owner, None)
             compacted.append(
@@ -147,16 +228,6 @@ class ValueDagCompactor:
             )
             register_to_node[destination] = node_id
             node_to_register[node_id] = destination
-
-        try:
-            result = simulate(puzzle, compacted)
-        except ProgramError:
-            return list(instructions)
-        if (
-            result.covered_targets != original_result.covered_targets
-            or len(compacted) >= len(instructions)
-        ):
-            return list(instructions)
         return compacted
 
 

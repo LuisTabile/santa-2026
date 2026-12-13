@@ -125,6 +125,23 @@ class SolverTests(unittest.TestCase):
             frozenset(puzzle.targets),
         )
 
+    def test_value_dag_compactor_discovers_an_unobserved_target_recipe(self) -> None:
+        puzzle = Puzzle("new-target-recipe", (2, 5), (8, 10, 18), 100)
+        program = [
+            Instruction("+", 0, 0, 2),
+            Instruction("*", 2, 0, 3),
+            Instruction("*", 1, 0, 4),
+            Instruction("+", 3, 4, 5),
+        ]
+
+        compacted = ValueDagCompactor.optimize(puzzle, program)
+
+        self.assertEqual(len(compacted), 3)
+        self.assertEqual(
+            simulate(puzzle, compacted).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
     def test_dead_code_elimination_removes_unused_instructions(self) -> None:
         puzzle = Puzzle("dead-code", (1, 2), (3,), 9)
         program = [

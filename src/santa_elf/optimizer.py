@@ -113,6 +113,13 @@ class ValueDagCompactor:
         if selected is None:
             return list(instructions)
         selected_nodes, retained, topological_order = selected
+        ValueDagCompactor._add_target_rewrites(
+            nodes,
+            producers,
+            target_nodes,
+            value_to_node,
+            puzzle.value_limit,
+        )
         best = ValueDagCompactor._compile_best(
             puzzle, selected_nodes, retained, topological_order, list(instructions), original_result
         )
@@ -201,6 +208,75 @@ class ValueDagCompactor:
             if not changed:
                 break
         return best
+
+    @staticmethod
+    def _add_target_rewrites(
+        nodes: list[_ValueNode],
+        producers: dict[int, list[_ValueProducer]],
+        targets: set[int],
+        value_to_node: dict[int, int],
+        value_limit: int,
+    ) -> None:
+        """Add short target recipes using values already observed in the input DAG.
+
+        Unlike observed-producer rewrites, these proposals need not occur in the
+        source program. They are bounded to target nodes and ranked by the
+        topological depth of their operands; cyclic proposals are rejected later
+        by ``_select_producers``.
+        """
+        depths = [0] * len(nodes)
+        for node_id, node in enumerate(nodes):
+            if node.left is not None and node.right is not None:
+                depths[node_id] = 1 + max(depths[node.left], depths[node.right])
+
+        values = tuple(value_to_node)
+        for target_node in targets:
+            target = nodes[target_node].value
+            if nodes[target_node].operator is None:
+                continue
+            options = producers.setdefault(target_node, [])
+            existing = set(options)
+            proposals: set[_ValueProducer] = set()
+
+            for left_value in values:
+                left_node = value_to_node[left_value]
+                if left_value >= target:
+                    right_node = value_to_node.get(left_value - target)
+                    if right_node is not None and left_value > target:
+                        proposals.add(_ValueProducer("-", left_node, right_node))
+                else:
+                    right_node = value_to_node.get(target - left_value)
+                    if right_node is not None:
+                        a, b = sorted((left_node, right_node))
+                        proposals.add(_ValueProducer("+", a, b))
+
+                if target % left_value == 0:
+                    right_node = value_to_node.get(target // left_value)
+                    if right_node is not None:
+                        a, b = sorted((left_node, right_node))
+                        proposals.add(_ValueProducer("*", a, b))
+
+                if left_value <= value_limit // target:
+                    numerator_node = value_to_node.get(target * left_value)
+                    if numerator_node is not None:
+                        proposals.add(_ValueProducer("/", numerator_node, left_node))
+
+                numerator_node = value_to_node.get(target + left_value)
+                if numerator_node is not None:
+                    proposals.add(_ValueProducer("-", numerator_node, left_node))
+
+            proposals.difference_update(existing)
+            ranked = sorted(
+                set(options[1:]) | proposals,
+                key=lambda producer: (
+                    depths[producer.left] + depths[producer.right],
+                    max(depths[producer.left], depths[producer.right]),
+                    producer.operator,
+                    producer.left,
+                    producer.right,
+                ),
+            )
+            options[:] = options[:1] + ranked
 
     @staticmethod
     def _select_producers(

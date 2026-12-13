@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from math import gcd, isqrt
 
 from .models import Instruction, Puzzle
-from .optimizer import DeadCodeEliminator
+from .optimizer import DeadCodeEliminator, ValueDagCompactor
 from .simulator import ProgramError, simulate
 
 
@@ -1663,9 +1663,10 @@ class AuthorialSynthesisSolver:
                 )
                 candidates.append(dynamic)
         best_candidate = min(candidates, key=len)
-        return DeadCodeEliminator.optimize(
+        candidate = DeadCodeEliminator.optimize(
             puzzle,
             best_candidate,
             strategy="greedy-cone",
         )
+        return ValueDagCompactor.optimize(puzzle, candidate)
 

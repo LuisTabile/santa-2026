@@ -33,7 +33,7 @@ struct Node {
     right: Option<usize>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ValueDag {
     nodes: Vec<Node>,
     by_value: HashMap<i64, usize>,
@@ -405,6 +405,8 @@ struct SearchConfig {
     seed_limit: usize,
     anchor_limit: usize,
     expansion_limit: usize,
+    candidate_slack: u16,
+    candidate_limit: usize,
 }
 
 fn anchor_rank(target: i64, expression: &LocalExpression) -> (u32, u32, u16, u32, i64) {
@@ -592,14 +594,14 @@ fn search_target(
     anchors: &[Anchor],
     limit: i64,
     config: SearchConfig,
-) -> Option<CompletePath> {
+) -> Vec<CompletePath> {
     if let Some(&terminal_expression) = catalog.by_value.get(&target) {
-        return Some(CompletePath {
+        return vec![CompletePath {
             total_cost: catalog.expressions[terminal_expression].cost,
             terminal_expression,
             reverse_steps: Vec::new(),
             residual: target,
-        });
+        }];
     }
 
     let mut frontier = vec![FrontierState {
@@ -609,7 +611,8 @@ fn search_target(
         rank: residual_rank(target),
     }];
     let mut visited = HashMap::from([(target, 0_u16)]);
-    let mut best: Option<CompletePath> = None;
+    let mut best_cost: Option<u16> = None;
+    let mut complete_paths = Vec::new();
     let mut expansions = 0_usize;
 
     for _depth in 0..config.max_depth {
@@ -636,7 +639,9 @@ fn search_target(
                         catalog,
                         &visited,
                         &mut next_by_value,
-                        &mut best,
+                        &mut complete_paths,
+                        &mut best_cost,
+                        config,
                     );
                 }
             }
@@ -680,7 +685,9 @@ fn search_target(
                             catalog,
                             &visited,
                             &mut next_by_value,
-                            &mut best,
+                            &mut complete_paths,
+                            &mut best_cost,
+                            config,
                         );
                     }
                     if expansions > config.expansion_limit {
@@ -711,7 +718,16 @@ fn search_target(
             break;
         }
     }
-    best
+    complete_paths.sort_by_key(|candidate| {
+        (
+            candidate.total_cost,
+            candidate.reverse_steps.len(),
+            candidate.residual,
+            candidate.terminal_expression,
+        )
+    });
+    complete_paths.truncate(config.candidate_limit.max(1));
+    complete_paths
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -725,7 +741,9 @@ fn accept_predecessor(
     catalog: &ExpressionCatalog,
     visited: &HashMap<i64, u16>,
     next_by_value: &mut HashMap<i64, FrontierState>,
-    best: &mut Option<CompletePath>,
+    complete_paths: &mut Vec<CompletePath>,
+    best_cost: &mut Option<u16>,
+    config: SearchConfig,
 ) {
     let mut path = state.path.clone();
     path.push(ReverseStep {
@@ -745,17 +763,32 @@ fn accept_predecessor(
             reverse_steps: path,
             residual: previous_value,
         };
-        if best.as_ref().is_none_or(|incumbent| {
-            (candidate.total_cost, candidate.reverse_steps.len(), candidate.residual)
-                < (incumbent.total_cost, incumbent.reverse_steps.len(), incumbent.residual)
-        }) {
-            *best = Some(candidate);
+        if best_cost.is_none_or(|incumbent| candidate.total_cost < incumbent) {
+            *best_cost = Some(candidate.total_cost);
+        }
+        let maximum_cost = best_cost
+            .expect("a completed path sets the best cost")
+            .saturating_add(config.candidate_slack);
+        complete_paths.retain(|existing| existing.total_cost <= maximum_cost);
+        if candidate.total_cost <= maximum_cost {
+            complete_paths.push(candidate);
+            complete_paths.sort_by_key(|candidate| {
+                (
+                    candidate.total_cost,
+                    candidate.reverse_steps.len(),
+                    candidate.residual,
+                    candidate.terminal_expression,
+                )
+            });
+            complete_paths.truncate(config.candidate_limit.max(1));
         }
         return;
     }
     if previous_value >= state.value
         || visited.get(&previous_value).is_some_and(|&prior_cost| prior_cost <= next_cost)
-        || best.as_ref().is_some_and(|incumbent| next_cost >= incumbent.total_cost)
+        || best_cost.is_some_and(|incumbent| {
+            next_cost > incumbent.saturating_add(config.candidate_slack)
+        })
     {
         return;
     }
@@ -824,6 +857,7 @@ fn reverse_predecessors(value: i64, anchor: i64, limit: i64) -> Vec<(i64, Operat
     result
 }
 
+#[derive(Clone)]
 struct PuzzleSolver {
     id: String,
     limit: i64,
@@ -878,15 +912,32 @@ impl PuzzleSolver {
                 self.limit,
                 self.config,
             );
-            let root = if let Some(solution) =
-                search_target(target, &catalog, &anchors, self.limit, self.config)
-            {
-                self.materialize_solution(target, &catalog, solution)
+            let solutions = search_target(target, &catalog, &anchors, self.limit, self.config);
+            let mut best_trial: Option<(usize, PuzzleSolver)> = None;
+            for solution in solutions {
+                let mut trial = self.clone();
+                let root = trial.materialize_solution(target, &catalog, solution);
+                trial.dag.activate_cone(root, &mut trial.active);
+                trial.target_nodes.push(root);
+                let Some(program) = trial.compile() else {
+                    continue;
+                };
+                if best_trial
+                    .as_ref()
+                    .is_none_or(|(best_length, _)| program.len() < *best_length)
+                {
+                    best_trial = Some((program.len(), trial));
+                }
+            }
+            if let Some((_, trial)) = best_trial {
+                self.dag = trial.dag;
+                self.active = trial.active;
+                self.target_nodes = trial.target_nodes;
             } else {
-                self.dag.ensure_binary(target, self.dag.by_value[&1], self.limit)
-            };
-            self.dag.activate_cone(root, &mut self.active);
-            self.target_nodes.push(root);
+                let root = self.dag.ensure_binary(target, self.dag.by_value[&1], self.limit);
+                self.dag.activate_cone(root, &mut self.active);
+                self.target_nodes.push(root);
+            }
         }
         if let Some(program) = self.compile() {
             return program;
@@ -1079,6 +1130,8 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
         seed_limit: 48,
         anchor_limit: 96,
         expansion_limit: 250_000,
+        candidate_slack: 2,
+        candidate_limit: 8,
     };
     let mut index = 1;
     while index < args.len() {
@@ -1094,6 +1147,8 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
             "--seeds" => config.seed_limit = value.max(1),
             "--anchors" => config.anchor_limit = value.max(1),
             "--expansions" => config.expansion_limit = value.max(1),
+            "--candidate-slack" => config.candidate_slack = value.min(u16::MAX as usize) as u16,
+            "--candidate-limit" => config.candidate_limit = value.max(1),
             option => return Err(format!("unknown option {option}")),
         }
         index += 2;
@@ -1237,6 +1292,8 @@ mod tests {
                 seed_limit: 1,
                 anchor_limit: 1,
                 expansion_limit: 1,
+                candidate_slack: 2,
+                candidate_limit: 8,
             },
         };
 

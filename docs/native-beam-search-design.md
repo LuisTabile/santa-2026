@@ -48,10 +48,13 @@ Rust with no third-party runtime dependencies.
    emitted DAG cost, residual magnitude, and stable value ordering. Every
    proposed predecessor and intermediate value stays positive and within the
    puzzle's `value_limit`.
+   Keep up to a configured number of complete paths within a small cost slack
+   of the estimated best path.
 4. **Shared DAG synthesis:** The best target recipe is interned into the puzzle
-   DAG. Newly useful values become anchors for later targets. A fixed target
-   order and a small number of deterministic alternative orders will be
-   compared without changing the arithmetic recipes already selected.
+   DAG. Newly useful values become anchors for later targets. Clone the current
+   DAG for each retained path, compile its target cones, and retain the choice
+   with the shortest register-valid program. Compare ascending, descending,
+   and balanced-radix-cost target orders under the same search limits.
 5. **Register compilation:** The retained target cones are emitted in
    topological order. A future-use-aware allocator maps the value DAG to 48
    registers, verifies every arithmetic result, and rejects any candidate that
@@ -104,6 +107,30 @@ on the fixed scored pilot, it is not promoted or expanded.
 The project objective remains strictly below 124,842 instructions. A pilot
 gain, a practice-set score, or a program that was not fully validated does not
 satisfy that objective.
+
+## Target-order sweep and compiled-candidate selection
+
+The native solver initially consumed the sorted target list, even though the
+existing authorial solver uses easy-first schedules. A fixed-cost ablation ran
+ascending, descending, and balanced-radix-cost orders over the same 20 scored
+puzzles and search budget. It selected the best fully compiled, replayed
+program per puzzle. This tested target reuse without changing the arithmetic
+neighborhood or reading any public program rows.
+
+The target-order sweep found no candidate beyond those from ascending order.
+The three orders each improved some sampled puzzles over their incumbent, but
+selecting across all orders left the total at 263,118.
+
+The solver now retains up to eight complete reverse paths within two estimated
+instructions of the best, clones the current puzzle DAG, and chooses the path
+with the shortest compiled register program. On the same frozen 20-puzzle
+sample this reduced the selected candidate from 263,118 to 263,116, a net
+improvement of 23 instructions over the 263,139 baseline across three puzzles.
+An ablation with slack four and sixteen alternatives scored 263,126, so the
+smaller selection window remains the better measured setting. This gain is
+still marginal relative to the 124,842 goal; the full 1,000-puzzle candidate
+retains baseline programs for every untested puzzle and passes independent
+replay validation.
 
 ## Pilot finding and next revision
 

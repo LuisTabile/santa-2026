@@ -28,18 +28,40 @@ def read_submission(path: Path) -> dict[str, list[Instruction]]:
         return {row["id"]: load_program(row["program"]) for row in csv.DictReader(stream)}
 
 
-def encode_puzzle(puzzle) -> str:
-    """Encode puzzle data for the standalone native search process."""
+def encode_puzzle(puzzle, target_order: str) -> str:
+    """Encode puzzle data with a reproducible target traversal order."""
+    targets = tuple(puzzle.targets)
+    if target_order == "descending":
+        targets = tuple(reversed(targets))
+    elif target_order == "balanced-radix-cost":
+        targets = tuple(sorted(targets, key=balanced_radix_cost))
+    elif target_order != "ascending":
+        raise ValueError(f"Unsupported target order: {target_order}")
     fields = [
         puzzle.puzzle_id,
         str(puzzle.value_limit),
         str(puzzle.registers),
         str(len(puzzle.starting_values)),
-        str(len(puzzle.targets)),
+        str(len(targets)),
         *(str(value) for value in puzzle.starting_values),
-        *(str(value) for value in puzzle.targets),
+        *(str(value) for value in targets),
     ]
     return " ".join(fields)
+
+
+def balanced_radix_cost(value: int, base: int = 32) -> tuple[int, int, int]:
+    """Estimate signed Horner work by nonzero balanced-radix digits."""
+    nonzero_digits = 0
+    digit_count = 0
+    while value:
+        digit = value % base
+        value //= base
+        if digit > base // 2:
+            digit -= base
+            value += 1
+        nonzero_digits += digit != 0
+        digit_count += 1
+    return nonzero_digits + digit_count, digit_count, value
 
 
 def compile_solver() -> None:
@@ -104,45 +126,60 @@ def run_pilot(args: argparse.Namespace) -> None:
         "--seeds", str(args.seeds),
         "--anchors", str(args.anchors),
         "--expansions", str(args.expansions),
+        "--candidate-slack", str(args.candidate_slack),
+        "--candidate-limit", str(args.candidate_limit),
     ]
-    start = time.perf_counter()
-    result = subprocess.run(
-        command,
-        input="\n".join(encode_puzzle(puzzle) for puzzle in sample) + "\n",
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    elapsed = time.perf_counter() - start
-    if result.returncode:
-        raise RuntimeError(f"Native search failed:\n{result.stderr}")
-    candidates = parse_native_output(result.stdout)
-    if set(candidates) != {puzzle.puzzle_id for puzzle in sample}:
-        raise ValueError("Native solver did not return exactly one program per sampled puzzle")
-
+    elapsed = 0.0
     selected = dict(baseline)
-    wins = 0
-    losses = 0
-    for puzzle in sample:
-        candidate = candidates[puzzle.puzzle_id]
-        if len(candidate) <= len(baseline[puzzle.puzzle_id]) * 1.25:
-            candidate = DeadCodeEliminator.optimize(puzzle, candidate, strategy="greedy-cone")
-            candidate = ValueDagCompactor.optimize(
-                puzzle,
-                candidate,
-                search_two_step_target_recipes=True,
-            )
-        simulate(puzzle, candidate)
-        incumbent_size = len(baseline[puzzle.puzzle_id])
-        candidate_size = len(candidate)
-        if candidate_size < incumbent_size:
-            selected[puzzle.puzzle_id] = candidate
-            wins += 1
-        elif candidate_size > incumbent_size:
-            losses += 1
+    selected_order = {puzzle.puzzle_id: "baseline" for puzzle in sample}
+    by_id = {puzzle.puzzle_id: puzzle for puzzle in sample}
+    for target_order in args.target_orders:
+        start = time.perf_counter()
+        result = subprocess.run(
+            command,
+            input="\n".join(encode_puzzle(puzzle, target_order) for puzzle in sample) + "\n",
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        elapsed += time.perf_counter() - start
+        if result.returncode:
+            raise RuntimeError(f"Native search failed for {target_order}:\n{result.stderr}")
+        candidates = parse_native_output(result.stdout)
+        if set(candidates) != set(by_id):
+            raise ValueError(f"Native solver returned an incomplete {target_order} run")
+
+        order_wins = 0
+        order_score_delta = 0
+        for puzzle_id, raw_candidate in candidates.items():
+            puzzle = by_id[puzzle_id]
+            candidate = raw_candidate
+            if len(candidate) <= len(baseline[puzzle_id]) * 1.25:
+                candidate = DeadCodeEliminator.optimize(puzzle, candidate, strategy="greedy-cone")
+                candidate = ValueDagCompactor.optimize(
+                    puzzle,
+                    candidate,
+                    search_two_step_target_recipes=True,
+                )
+            simulate(puzzle, candidate)
+            order_score_delta += len(candidate) - len(baseline[puzzle_id])
+            if len(candidate) < len(baseline[puzzle_id]):
+                order_wins += 1
+            if len(candidate) < len(selected[puzzle_id]):
+                selected[puzzle_id] = candidate
+                selected_order[puzzle_id] = target_order
         print(
-            f"{puzzle.puzzle_id}: baseline={incumbent_size} candidate={candidate_size} "
-            f"selected={len(selected[puzzle.puzzle_id])}",
+            f"ORDER={target_order} baseline_delta={order_score_delta} "
+            f"strict_wins={order_wins} sample={len(sample)}",
+            flush=True,
+        )
+
+    for puzzle in sample:
+        incumbent_size = len(baseline[puzzle.puzzle_id])
+        candidate_size = len(selected[puzzle.puzzle_id])
+        print(
+            f"{puzzle.puzzle_id}: baseline={incumbent_size} selected={candidate_size} "
+            f"order={selected_order[puzzle.puzzle_id]}",
             flush=True,
         )
 
@@ -151,8 +188,9 @@ def run_pilot(args: argparse.Namespace) -> None:
     _, candidate_score = validate_submission(puzzles, OUTPUT_PATH)
     print(
         f"PILOT baseline={baseline_score} candidate={candidate_score} "
-        f"delta={candidate_score - baseline_score} wins={wins} losses={losses} "
-        f"sample={len(sample)} seconds={elapsed:.2f}",
+        f"delta={candidate_score - baseline_score} "
+        f"wins={sum(selected_order[p.puzzle_id] != 'baseline' for p in sample)} "
+        f"sample={len(sample)} orders={','.join(args.target_orders)} seconds={elapsed:.2f}",
         flush=True,
     )
 
@@ -168,11 +206,24 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seeds", type=int, default=48)
     parser.add_argument("--anchors", type=int, default=96)
     parser.add_argument("--expansions", type=int, default=250_000)
+    parser.add_argument(
+        "--target-orders",
+        type=lambda value: tuple(part.strip() for part in value.split(",") if part.strip()),
+        default=("ascending",),
+        help="Comma-separated target traversal orders to compare",
+    )
+    parser.add_argument("--candidate-slack", type=int, default=2)
+    parser.add_argument("--candidate-limit", type=int, default=8)
     args = parser.parse_args()
     if min(args.hard_count, args.width, args.depth, args.seeds, args.anchors, args.expansions) < 1:
         parser.error("all search limits and the hard sample size must be positive")
     if args.random_count < 0:
         parser.error("the random sample size cannot be negative")
+    supported_orders = {"ascending", "descending", "balanced-radix-cost"}
+    if not args.target_orders or not set(args.target_orders).issubset(supported_orders):
+        parser.error("target orders must be ascending, descending, or balanced-radix-cost")
+    if args.candidate_slack < 0 or args.candidate_limit < 1:
+        parser.error("candidate slack must be nonnegative and candidate limit must be positive")
     return args
 
 

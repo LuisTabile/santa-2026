@@ -24,6 +24,18 @@ Starting from the 261,383 authorial candidate, a deterministic randomized target
 
 Reproduce the latest pass from the 259,802 authorial CSV with `python scripts/run_shared_product_pilot.py --baseline artifacts/authorial-shared-product-residual512-all-pilot.csv --output artifacts/authorial-shared-product-residual1024-all-pilot.csv --limit 671 --workers 6 --milp-time-limit 2 --residual-limit 1024`. The runner ranks route-eligible puzzles deterministically by route count, then baseline length and ID. Intermediate artifacts are ignored by Git. Earlier experiments in this document record the 261,383 checkpoint and its reproduction.
 
+## Evaluated experiment: shared internal producer rewrites
+
+The value-DAG optimizer now has an opt-in search over exact one-operation alternatives for shared non-target values already present in a locally generated incumbent. Candidate anchors are selected from high-fanout DAG values; bounded `+`, `-`, `*`, and exact `/` producer proposals are added while keeping the incumbent producer. Existing dependency-cycle checks, register allocation, and simulator replay determine whether a proposal can participate in a shorter graph. The bounded sweep used at most 256 anchors and 16 producers per value with the greedy selector. Each batch examined the next 24 highest-cost ranked entries and wrote a full 1,000-row candidate, retaining the prior program unless a strict improvement was found.
+
+Starting from the fully validated 259,076 candidate, internal rewrite and producer selection batches reduced the total to **256,633**, saving 2,443 instructions. The final 24-entry batch (rank offset 384) saved 251 instructions in 646.35 seconds. Cumulative scope is described as a ranked top-cost sweep: because ranking is recomputed after each candidate and ties may reorder, the offsets do not prove that 408 distinct puzzles were examined. The final CSV passed `python -m santa_elf validate data/puzzles.csv artifacts/authorial-internal-rewrites-wide-top408.csv`, which validated all 1,000 programs. The remaining gap to 124,842 is 131,791 instructions; this experiment improves the candidate but does not meet the objective.
+
+Run one reproducible batch from a validated authorial baseline with `python scripts/run_authorial_candidate_graph_pilot.py --baseline <validated-authorial-csv> --output <output-csv> --hard-count 24 --hard-offset <rank-offset> --random-count 0 --workers 8 --strategy greedy --baseline-only --internal-rewrites --internal-anchor-limit 256 --internal-producer-limit 16`. Chain the next batch from the preceding output and advance the rank offset by the requested batch size. Local artifacts are ignored by Git.
+
+## Evaluated experiment: two-product sum routes
+
+A separate target-only miner searched for identities combining two products and a signed residual, then synthesized any required helpers from puzzle inputs and used the incumbent as a fallback graph. Although this is a broader arithmetic representation than a single product route, the costliest-puzzle pilot found eligible routes on only two of the 20 selected cases and produced no shorter program. It was not scaled to a full pass. This is a negative pilot result, not evidence that the whole route family cannot help.
+
 ## Hypotheses to test
 
 1. Target scheduling affects which intermediates survive and how many later targets become one-step constructions; numeric ascending order is not universally best.

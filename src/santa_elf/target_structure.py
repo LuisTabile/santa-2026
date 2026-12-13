@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from bisect import bisect_left, bisect_right
 from math import isqrt
 from typing import Iterable
 
@@ -25,6 +26,19 @@ class ProductRoute:
     left_hub: int
     right_hub: int
     multiplier: int
+    residual: int
+
+
+@dataclass(frozen=True, slots=True)
+class ProductSumRoute:
+    """Represent a target as a signed sum of two products plus a residual."""
+
+    target: int
+    first_left: int
+    first_right: int
+    second_left: int
+    second_right: int
+    subtract_second: bool
     residual: int
 
 
@@ -268,6 +282,278 @@ def synthesize_product_candidate(
         milp_candidate = incumbent_program
     if len(milp_candidate) < len(incumbent_program):
         return milp_candidate
+    return ValueDagCompactor._optimize_candidate_graph(
+        puzzle,
+        nodes,
+        value_to_node,
+        producers,
+        incumbent_program,
+        original_result,
+        False,
+    )
+
+
+def discover_product_sum_routes(
+    puzzle: Puzzle,
+    *,
+    residual_limit: int = 256,
+    hub_limit: int = 24,
+    routes_per_target: int = 8,
+) -> tuple[ProductSumRoute, ...]:
+    """Find target decompositions using two products of target-derived hubs."""
+    if residual_limit < 0 or hub_limit < 1 or routes_per_target < 1:
+        raise ValueError("Search limits must be positive, except residual_limit may be zero")
+
+    one_product_routes = discover_product_routes(
+        puzzle,
+        residual_limit=residual_limit,
+        hub_limit=hub_limit,
+        routes_per_target=routes_per_target,
+    )
+    hubs = sorted(
+        {
+            hub
+            for route in one_product_routes
+            for hub in (route.left_hub, route.right_hub)
+        }
+    )
+    products = sorted(
+        {
+            (left * right, left, right)
+            for index, left in enumerate(hubs)
+            for right in hubs[index:]
+            if left * right <= puzzle.value_limit
+        }
+    )
+    product_values = [item[0] for item in products]
+    routes_by_target: dict[int, list[ProductSumRoute]] = defaultdict(list)
+    for target in puzzle.targets:
+        tolerance = min(residual_limit, max(8, isqrt(target) // 4))
+        for first_value, first_left, first_right in products:
+            # target = first + second + residual
+            lower = bisect_left(product_values, target - first_value - tolerance)
+            upper = bisect_right(product_values, target - first_value + tolerance)
+            for second_value, second_left, second_right in products[lower:upper]:
+                residual = target - first_value - second_value
+                routes_by_target[target].append(
+                    ProductSumRoute(
+                        target,
+                        first_left,
+                        first_right,
+                        second_left,
+                        second_right,
+                        False,
+                        residual,
+                    )
+                )
+
+            # target = first - second + residual; keep the difference positive.
+            lower = bisect_left(product_values, first_value - target - tolerance)
+            upper = bisect_right(product_values, first_value - target + tolerance)
+            for second_value, second_left, second_right in products[lower:upper]:
+                if first_value <= second_value:
+                    continue
+                residual = target - first_value + second_value
+                routes_by_target[target].append(
+                    ProductSumRoute(
+                        target,
+                        first_left,
+                        first_right,
+                        second_left,
+                        second_right,
+                        True,
+                        residual,
+                    )
+                )
+
+    all_routes = {
+        route
+        for target_routes in routes_by_target.values()
+        for route in target_routes
+        if abs(route.residual) <= min(
+            residual_limit,
+            puzzle.value_limit,
+            max(8, isqrt(route.target) // 4),
+        )
+        and 0 < route.target - route.residual <= puzzle.value_limit
+    }
+    support = Counter(
+        (
+            route.first_left,
+            route.first_right,
+            route.second_left,
+            route.second_right,
+            route.subtract_second,
+        )
+        for route in all_routes
+    )
+    by_target: dict[int, list[ProductSumRoute]] = defaultdict(list)
+    for route in all_routes:
+        by_target[route.target].append(route)
+    selected = [
+        route
+        for candidates in by_target.values()
+        for route in sorted(
+            candidates,
+            key=lambda route: (
+                -support[(
+                    route.first_left,
+                    route.first_right,
+                    route.second_left,
+                    route.second_right,
+                    route.subtract_second,
+                )],
+                abs(route.residual),
+                route.first_left.bit_length()
+                + route.first_right.bit_length()
+                + route.second_left.bit_length()
+                + route.second_right.bit_length(),
+                route.first_left,
+                route.first_right,
+                route.second_left,
+                route.second_right,
+                route.subtract_second,
+            ),
+        )[:routes_per_target]
+    ]
+    return tuple(
+        sorted(
+            selected,
+            key=lambda route: (
+                route.target,
+                route.first_left,
+                route.first_right,
+                route.second_left,
+                route.second_right,
+                route.subtract_second,
+                route.residual,
+            ),
+        )
+    )
+
+
+def synthesize_product_sum_candidate(
+    puzzle: Puzzle,
+    incumbent: Iterable[Instruction],
+    routes: Iterable[ProductSumRoute],
+    *,
+    milp_time_limit: float = 1.0,
+) -> list[Instruction]:
+    """Synthesize shared two-product routes and retain only replayed gains."""
+    incumbent_program = list(incumbent)
+    routes = tuple(routes)
+    if not routes:
+        return incumbent_program
+    simulate(puzzle, incumbent_program)
+
+    helper_values = {
+        value
+        for route in routes
+        for value in (
+            route.first_left,
+            route.first_right,
+            route.second_left,
+            route.second_right,
+            abs(route.residual),
+        )
+        if value > 0
+    }
+    source_programs = [incumbent_program]
+    for value in sorted(helper_values.difference(puzzle.starting_values)):
+        helper_puzzle = Puzzle(
+            f"{puzzle.puzzle_id}-sum-structure-{value}",
+            puzzle.starting_values,
+            (value,),
+            puzzle.value_limit,
+            puzzle.registers,
+        )
+        helper_program = BinaryConstructionSolver().solve(
+            helper_puzzle,
+            use_shallow=False,
+        )
+        simulate(helper_puzzle, helper_program)
+        source_programs.append(helper_program)
+
+    nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+        puzzle,
+        source_programs,
+    )
+
+    def ensure_product(left: int, right: int) -> int:
+        left_node, right_node = value_to_node[left], value_to_node[right]
+        product = left * right
+        node_id = value_to_node.get(product)
+        producer = _ValueProducer("*", left_node, right_node)
+        if node_id is None:
+            node_id = len(nodes)
+            nodes.append(_ValueNode(product, producer.operator, left_node, right_node))
+            value_to_node[product] = node_id
+            producers[node_id] = [producer]
+        elif nodes[node_id].operator is not None:
+            options = producers.setdefault(node_id, [])
+            if producer not in options:
+                options.append(producer)
+        return node_id
+
+    for route in routes:
+        first_node = ensure_product(route.first_left, route.first_right)
+        second_node = ensure_product(route.second_left, route.second_right)
+        first_value = route.first_left * route.first_right
+        second_value = route.second_left * route.second_right
+        combined_value = first_value - second_value if route.subtract_second else first_value + second_value
+        if not 0 < combined_value <= puzzle.value_limit:
+            continue
+        combined_operator = "-" if route.subtract_second else "+"
+        combined_node = value_to_node.get(combined_value)
+        combined_producer = _ValueProducer(combined_operator, first_node, second_node)
+        if combined_node is None:
+            combined_node = len(nodes)
+            nodes.append(
+                _ValueNode(
+                    combined_value,
+                    combined_producer.operator,
+                    combined_producer.left,
+                    combined_producer.right,
+                )
+            )
+            value_to_node[combined_value] = combined_node
+            producers[combined_node] = [combined_producer]
+        elif nodes[combined_node].operator is not None:
+            options = producers.setdefault(combined_node, [])
+            if combined_producer not in options:
+                options.append(combined_producer)
+
+        if route.residual:
+            target_node = value_to_node[route.target]
+            residual_node = value_to_node[abs(route.residual)]
+            producer = _ValueProducer(
+                "+" if route.residual > 0 else "-",
+                combined_node,
+                residual_node,
+            )
+            options = producers.setdefault(target_node, [])
+            if producer in options:
+                options.remove(producer)
+            options.insert(1 if options else 0, producer)
+        elif combined_value != route.target:
+            raise AssertionError("Zero-residual route must equal its target")
+
+    original_result = simulate(puzzle, incumbent_program)
+    try:
+        candidate = ValueDagCompactor._optimize_candidate_graph_milp(
+            puzzle,
+            nodes,
+            value_to_node,
+            producers,
+            incumbent_program,
+            original_result,
+            False,
+            milp_time_limit,
+        )
+    except RuntimeError:
+        candidate = incumbent_program
+    if len(candidate) < len(incumbent_program):
+        return candidate
     return ValueDagCompactor._optimize_candidate_graph(
         puzzle,
         nodes,

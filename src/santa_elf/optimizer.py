@@ -128,6 +128,9 @@ class ValueDagCompactor:
         candidate_programs: Iterable[Iterable[Instruction]],
         *,
         search_two_step_target_recipes: bool = False,
+        search_internal_rewrites: bool = False,
+        internal_anchor_limit: int = 128,
+        internal_producer_limit: int = 8,
         producer_strategy: str = "greedy",
         milp_time_limit: float = 10.0,
     ) -> list[Instruction]:
@@ -140,6 +143,17 @@ class ValueDagCompactor:
         """
         if not isinstance(search_two_step_target_recipes, bool):
             raise ValueError("Target-recipe search flag must be boolean")
+        if not isinstance(search_internal_rewrites, bool):
+            raise ValueError("Internal-rewrite search flag must be boolean")
+        if (
+            isinstance(internal_anchor_limit, bool)
+            or not isinstance(internal_anchor_limit, int)
+            or internal_anchor_limit < 1
+            or isinstance(internal_producer_limit, bool)
+            or not isinstance(internal_producer_limit, int)
+            or internal_producer_limit < 1
+        ):
+            raise ValueError("Internal-rewrite search limits must be positive integers")
         if producer_strategy not in {"greedy", "milp"}:
             raise ValueError("producer_strategy must be 'greedy' or 'milp'")
         if not isfinite(milp_time_limit) or milp_time_limit <= 0:
@@ -156,6 +170,16 @@ class ValueDagCompactor:
         nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
             puzzle, programs
         )
+        if search_internal_rewrites:
+            ValueDagCompactor._add_internal_rewrites(
+                nodes,
+                producers,
+                {value_to_node[target] for target in puzzle.targets},
+                value_to_node,
+                puzzle.value_limit,
+                anchor_limit=internal_anchor_limit,
+                producer_limit=internal_producer_limit,
+            )
         if producer_strategy == "milp":
             milp_candidate = ValueDagCompactor._optimize_candidate_graph_milp(
                 puzzle,
@@ -413,6 +437,95 @@ class ValueDagCompactor:
                 register_nodes[instruction.destination] = node_id
                 register_values[instruction.destination] = value
         return nodes, value_to_node, producers
+
+    @staticmethod
+    def _add_internal_rewrites(
+        nodes: list[_ValueNode],
+        producers: dict[int, list[_ValueProducer]],
+        target_nodes: set[int],
+        value_to_node: dict[int, int],
+        value_limit: int,
+        *,
+        anchor_limit: int = 128,
+        producer_limit: int = 8,
+    ) -> None:
+        """Add exact one-step alternatives for shared non-target DAG values."""
+        depths = [0] * len(nodes)
+        fanout: Counter[int] = Counter()
+        for node_id, node in enumerate(nodes):
+            if node.left is not None and node.right is not None:
+                depths[node_id] = 1 + max(depths[node.left], depths[node.right])
+            for producer in producers.get(node_id, ()):
+                fanout[producer.left] += 1
+                fanout[producer.right] += 1
+        starts = {
+            node_id for node_id, node in enumerate(nodes) if node.operator is None
+        }
+        ranked_anchors = sorted(
+            value_to_node.values(),
+            key=lambda node_id: (
+                -fanout[node_id],
+                depths[node_id],
+                nodes[node_id].value.bit_length(),
+                nodes[node_id].value,
+            ),
+        )
+        anchors = set(ranked_anchors[:anchor_limit]) | starts | target_nodes
+        anchor_values = sorted(
+            ((nodes[node_id].value, node_id) for node_id in anchors),
+            key=lambda item: (item[0], item[1]),
+        )
+        anchor_map = dict(anchor_values)
+
+        for node_id, node in enumerate(nodes):
+            if node.operator is None or node_id in target_nodes:
+                continue
+            value = node.value
+            proposals: set[_ValueProducer] = set()
+            for anchor_value, anchor_node in anchor_values:
+                if anchor_node == node_id:
+                    continue
+                if value > anchor_value:
+                    other_node = anchor_map.get(value - anchor_value)
+                    if other_node is not None and other_node != node_id:
+                        left, right = sorted((anchor_node, other_node))
+                        proposals.add(_ValueProducer("+", left, right))
+                elif anchor_value > value:
+                    other_node = anchor_map.get(anchor_value - value)
+                    if other_node is not None and other_node != node_id:
+                        proposals.add(_ValueProducer("-", anchor_node, other_node))
+                if value % anchor_value == 0:
+                    other_node = anchor_map.get(value // anchor_value)
+                    if other_node is not None and other_node != node_id:
+                        left, right = sorted((anchor_node, other_node))
+                        proposals.add(_ValueProducer("*", left, right))
+                if anchor_value % value == 0:
+                    other_node = anchor_map.get(anchor_value // value)
+                    if other_node is not None and other_node != node_id:
+                        proposals.add(_ValueProducer("/", anchor_node, other_node))
+                if value + anchor_value <= value_limit:
+                    numerator_node = anchor_map.get(value + anchor_value)
+                    if numerator_node is not None and numerator_node != node_id:
+                        proposals.add(_ValueProducer("-", numerator_node, anchor_node))
+                if anchor_value <= value_limit // value:
+                    numerator_node = anchor_map.get(value * anchor_value)
+                    if numerator_node is not None and numerator_node != node_id:
+                        proposals.add(_ValueProducer("/", numerator_node, anchor_node))
+
+            existing = set(producers.get(node_id, ()))
+            proposals.difference_update(existing)
+            ranked = sorted(
+                proposals,
+                key=lambda producer: (
+                    depths[producer.left] + depths[producer.right],
+                    max(depths[producer.left], depths[producer.right]),
+                    producer.operator,
+                    producer.left,
+                    producer.right,
+                ),
+            )[:producer_limit]
+            if ranked:
+                producers.setdefault(node_id, []).extend(ranked)
 
     @staticmethod
     def _optimize_candidate_graph(

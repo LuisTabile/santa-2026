@@ -68,13 +68,20 @@ def read_submission(path: Path) -> dict[str, list]:
         return {row["id"]: load_program(row["program"]) for row in csv.DictReader(stream)}
 
 
-def select_sample(puzzles, baseline, *, hard_count: int, random_count: int):
+def select_sample(
+    puzzles,
+    baseline,
+    *,
+    hard_count: int,
+    hard_offset: int,
+    random_count: int,
+):
     """Choose the costliest authorial puzzles and a seeded random remainder."""
     hard = sorted(
         puzzles,
         key=lambda puzzle: len(baseline[puzzle.puzzle_id]),
         reverse=True,
-    )[:hard_count]
+    )[hard_offset : hard_offset + hard_count]
     hard_ids = {puzzle.puzzle_id for puzzle in hard}
     remaining = [puzzle for puzzle in puzzles if puzzle.puzzle_id not in hard_ids]
     random.Random(SEED).shuffle(remaining)
@@ -83,11 +90,23 @@ def select_sample(puzzles, baseline, *, hard_count: int, random_count: int):
 
 def optimize_one(job: tuple) -> tuple[str, list, int, int]:
     """Rebuild a puzzle from the union of local arithmetic DAGs."""
-    puzzle, candidate_programs, strategy, time_limit = job
+    (
+        puzzle,
+        candidate_programs,
+        strategy,
+        time_limit,
+        search_two_step,
+        search_internal,
+        internal_anchor_limit,
+        internal_producer_limit,
+    ) = job
     candidate = ValueDagCompactor.optimize_candidates(
         puzzle,
         candidate_programs,
-        search_two_step_target_recipes=False,
+        search_two_step_target_recipes=search_two_step,
+        search_internal_rewrites=search_internal,
+        internal_anchor_limit=internal_anchor_limit,
+        internal_producer_limit=internal_producer_limit,
         producer_strategy=strategy,
         milp_time_limit=time_limit,
     )
@@ -102,7 +121,11 @@ def run_pilot(args: argparse.Namespace) -> None:
     puzzles = load_puzzles(PUZZLES_PATH)
     baseline_path = args.baseline or BASELINE_PATH
     output_path = args.output or OUTPUT_PATH
-    alternate_paths = [*ALTERNATE_PATHS, *(args.alternate or [])]
+    alternate_paths = (
+        []
+        if args.baseline_only
+        else [*ALTERNATE_PATHS, *(args.alternate or [])]
+    )
     baseline = read_submission(baseline_path)
     puzzle_ids = {puzzle.puzzle_id for puzzle in puzzles}
     if set(baseline) != puzzle_ids:
@@ -118,6 +141,7 @@ def run_pilot(args: argparse.Namespace) -> None:
         puzzles,
         baseline,
         hard_count=args.hard_count,
+        hard_offset=args.hard_offset,
         random_count=args.random_count,
     )
     selected = dict(baseline)
@@ -129,6 +153,10 @@ def run_pilot(args: argparse.Namespace) -> None:
             + [candidate[puzzle.puzzle_id] for candidate in alternates],
             args.strategy,
             args.milp_time_limit,
+            args.two_step,
+            args.internal_rewrites,
+            args.internal_anchor_limit,
+            args.internal_producer_limit,
         )
         for puzzle in sample
     ]
@@ -170,16 +198,37 @@ def parse_args() -> argparse.Namespace:
         help="Additional locally generated candidate graph; may be supplied more than once",
     )
     parser.add_argument("--hard-count", type=int, default=10)
+    parser.add_argument("--hard-offset", type=int, default=0)
     parser.add_argument("--random-count", type=int, default=10)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--strategy", choices=("greedy", "milp"), default="greedy")
     parser.add_argument("--milp-time-limit", type=float, default=10.0)
+    parser.add_argument("--internal-anchor-limit", type=int, default=128)
+    parser.add_argument("--internal-producer-limit", type=int, default=8)
+    parser.add_argument(
+        "--two-step",
+        action="store_true",
+        help="Search for one generated helper before each target's final operation",
+    )
+    parser.add_argument(
+        "--internal-rewrites",
+        action="store_true",
+        help="Search alternate one-step producers for shared non-target values",
+    )
+    parser.add_argument(
+        "--baseline-only",
+        action="store_true",
+        help="Build the graph from the incumbent program only",
+    )
     args = parser.parse_args()
     if (
         args.hard_count < 1
+        or args.hard_offset < 0
         or args.random_count < 0
         or args.workers < 1
         or args.milp_time_limit <= 0
+        or args.internal_anchor_limit < 1
+        or args.internal_producer_limit < 1
     ):
         parser.error("hard-count and workers must be positive; random-count cannot be negative")
     return args

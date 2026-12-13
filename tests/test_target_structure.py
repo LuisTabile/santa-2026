@@ -2,13 +2,17 @@
 
 import unittest
 
-from santa_elf.models import Puzzle
+from santa_elf.models import Instruction, Puzzle
+from santa_elf.optimizer import ValueDagCompactor, _ValueProducer
 from santa_elf.solver import BinaryConstructionSolver
 from santa_elf.simulator import simulate
 from santa_elf.target_structure import (
     ProductRoute,
+    ProductSumRoute,
     discover_product_routes,
+    discover_product_sum_routes,
     synthesize_product_candidate,
+    synthesize_product_sum_candidate,
 )
 
 
@@ -37,6 +41,75 @@ class ProductRouteTests(unittest.TestCase):
         routes = discover_product_routes(puzzle, residual_limit=8)
 
         candidate = synthesize_product_candidate(
+            puzzle,
+            baseline,
+            routes,
+            milp_time_limit=0.25,
+        )
+
+        replay = simulate(puzzle, candidate)
+        self.assertEqual(replay.covered_targets, frozenset(puzzle.targets))
+        self.assertLessEqual(len(candidate), len(baseline))
+
+    def test_internal_rewrites_add_alternative_shared_value_producers(self) -> None:
+        puzzle = Puzzle("internal_rewrite", (1, 3, 4, 6), (42,), 100)
+        program = [
+            # The shared intermediate 7 is deliberately built as 3 + 4.
+            # The existing start values also offer the alternate recipe 1 + 6.
+            Instruction("+", 1, 2, 4),
+            Instruction("*", 4, 3, 5),
+        ]
+        nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+            puzzle, (program,)
+        )
+
+        ValueDagCompactor._add_internal_rewrites(
+            nodes,
+            producers,
+            {value_to_node[42]},
+            value_to_node,
+            puzzle.value_limit,
+        )
+
+        self.assertIn(
+            _ValueProducer("+", value_to_node[1], value_to_node[6]),
+            producers[value_to_node[7]],
+        )
+
+    def test_internal_rewrite_optimizer_keeps_the_candidate_valid(self) -> None:
+        puzzle = Puzzle("internal_rewrite", (1, 3, 4, 6), (42,), 100)
+        program = [Instruction("+", 1, 2, 4), Instruction("*", 4, 3, 5)]
+
+        candidate = ValueDagCompactor.optimize_candidates(
+            puzzle,
+            (program,),
+            search_internal_rewrites=True,
+            producer_strategy="milp",
+            milp_time_limit=0.25,
+        )
+
+        self.assertLessEqual(len(candidate), len(program))
+        self.assertEqual(simulate(puzzle, candidate).covered_targets, frozenset(puzzle.targets))
+
+    def test_two_product_discovery_finds_sum_and_difference(self) -> None:
+        puzzle = Puzzle("two_products", (3,), (48, 120, 122, 142, 144, 290, 291), 1_000)
+
+        routes = discover_product_sum_routes(puzzle, residual_limit=8)
+
+        self.assertTrue(any(not route.subtract_second and route.residual == 0 for route in routes))
+        self.assertTrue(any(route.subtract_second and route.residual == 0 for route in routes))
+        for route in routes:
+            first = route.first_left * route.first_right
+            second = route.second_left * route.second_right
+            combined = first - second if route.subtract_second else first + second
+            self.assertEqual(route.target, combined + route.residual)
+
+    def test_two_product_candidate_replays_and_never_exceeds_incumbent(self) -> None:
+        puzzle = Puzzle("two_products", (3,), (48, 120, 122, 142, 144, 290, 291), 1_000)
+        baseline = BinaryConstructionSolver().solve(puzzle, use_shallow=False)
+        routes = discover_product_sum_routes(puzzle, residual_limit=8)
+
+        candidate = synthesize_product_sum_candidate(
             puzzle,
             baseline,
             routes,

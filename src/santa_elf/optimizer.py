@@ -3,9 +3,161 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from .models import Instruction, Puzzle
 from .simulator import ProgramError, simulate
+
+
+@dataclass(frozen=True, slots=True)
+class _ValueNode:
+    """One unique value in an expression DAG extracted from a valid program."""
+
+    value: int
+    operator: str | None = None
+    left: int | None = None
+    right: int | None = None
+
+
+class ValueDagCompactor:
+    """Rebuild a program after sharing repeated intermediate values."""
+
+    @staticmethod
+    def optimize(
+        puzzle: Puzzle,
+        program: Iterable[Instruction],
+    ) -> list[Instruction]:
+        """Deduplicate equal values, retain target ancestors, and reallocate registers.
+
+        The input program supplies candidate arithmetic expressions only. Every
+        numeric value keeps its first observed producer, so the resulting DAG is
+        deterministic and independent of any external solution portfolio. If the
+        compacted graph cannot be allocated or is not shorter, the original
+        program is returned.
+        """
+        instructions = tuple(program)
+        original_result = simulate(puzzle, instructions)
+        nodes: list[_ValueNode] = []
+        value_to_node: dict[int, int] = {}
+        register_nodes: list[int] = []
+        for register, value in enumerate(puzzle.starting_values):
+            node_id = value_to_node.get(value)
+            if node_id is None:
+                node_id = len(nodes)
+                nodes.append(_ValueNode(value))
+                value_to_node[value] = node_id
+            register_nodes.append(node_id)
+        register_nodes.extend([-1] * (puzzle.registers - len(register_nodes)))
+        register_values = list(puzzle.starting_values) + [None] * (
+            puzzle.registers - len(puzzle.starting_values)
+        )
+
+        for instruction in instructions:
+            left_value = register_values[instruction.source_a]
+            right_value = register_values[instruction.source_b]
+            if left_value is None or right_value is None:
+                raise AssertionError("Validated program unexpectedly reads an empty register")
+            if instruction.operator == "+":
+                value = left_value + right_value
+            elif instruction.operator == "-":
+                value = left_value - right_value
+            elif instruction.operator == "*":
+                value = left_value * right_value
+            else:
+                value = left_value // right_value
+
+            node_id = value_to_node.get(value)
+            if node_id is None:
+                node_id = len(nodes)
+                nodes.append(
+                    _ValueNode(
+                        value,
+                        instruction.operator,
+                        register_nodes[instruction.source_a],
+                        register_nodes[instruction.source_b],
+                    )
+                )
+                value_to_node[value] = node_id
+            register_nodes[instruction.destination] = node_id
+            register_values[instruction.destination] = value
+
+        target_nodes = {value_to_node[target] for target in puzzle.targets}
+        retained = set(target_nodes)
+        pending = list(target_nodes)
+        while pending:
+            node = nodes[pending.pop()]
+            for dependency in (node.left, node.right):
+                if dependency is not None and dependency not in retained:
+                    retained.add(dependency)
+                    pending.append(dependency)
+
+        last_use = {node_id: -1 for node_id in retained}
+        for node_id in sorted(retained):
+            node = nodes[node_id]
+            for dependency in (node.left, node.right):
+                if dependency is not None:
+                    last_use[dependency] = max(last_use[dependency], node_id)
+
+        node_to_register: dict[int, int] = {}
+        register_to_node: list[int | None] = [None] * puzzle.registers
+        for register, value in enumerate(puzzle.starting_values):
+            node_id = value_to_node[value]
+            if node_id not in node_to_register:
+                node_to_register[node_id] = register
+                register_to_node[register] = node_id
+
+        compacted: list[Instruction] = []
+        for node_id in sorted(retained):
+            node = nodes[node_id]
+            if node.operator is None:
+                continue
+            assert node.left is not None and node.right is not None
+            left_register = node_to_register.get(node.left)
+            right_register = node_to_register.get(node.right)
+            if left_register is None or right_register is None:
+                return list(instructions)
+
+            for register, previous_node in enumerate(register_to_node):
+                if (
+                    previous_node is not None
+                    and last_use.get(previous_node, -1) < node_id
+                ):
+                    register_to_node[register] = None
+                    node_to_register.pop(previous_node, None)
+
+            def destination_rank(register: int) -> tuple[int, int]:
+                owner = register_to_node[register]
+                if owner is None:
+                    return (0 if register >= len(puzzle.starting_values) else 1, register)
+                if last_use.get(owner, -1) <= node_id:
+                    return (2 if register in (left_register, right_register) else 3, register)
+                return (4, register)
+
+            destination = min(
+                range(puzzle.registers),
+                key=destination_rank,
+            )
+            owner = register_to_node[destination]
+            if owner is not None and last_use.get(owner, -1) > node_id:
+                return list(instructions)
+            if owner is not None:
+                node_to_register.pop(owner, None)
+            compacted.append(
+                Instruction(node.operator, left_register, right_register, destination)
+            )
+            register_to_node[destination] = node_id
+            node_to_register[node_id] = destination
+
+        try:
+            result = simulate(puzzle, compacted)
+        except ProgramError:
+            return list(instructions)
+        if (
+            result.covered_targets != original_result.covered_targets
+            or len(compacted) >= len(instructions)
+        ):
+            return list(instructions)
+        return compacted
 
 
 class DeadCodeEliminator:

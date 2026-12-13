@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from santa_elf.models import Instruction, Puzzle, PuzzleError
-from santa_elf.optimizer import DeadCodeEliminator
+from santa_elf.optimizer import DeadCodeEliminator, ValueDagCompactor
 from santa_elf.simulator import ProgramError, simulate
 from santa_elf.solver import (
     AuthorialSynthesisSolver,
@@ -66,6 +66,28 @@ class SimulatorTests(unittest.TestCase):
 
 
 class SolverTests(unittest.TestCase):
+    def test_value_dag_compactor_shares_duplicate_intermediate_values(self) -> None:
+        puzzle = Puzzle("duplicate-value-dag", (1, 2), (3, 6), 10)
+        program = [
+            Instruction("+", 0, 1, 2),
+            Instruction("+", 0, 1, 3),
+            Instruction("+", 2, 3, 4),
+        ]
+
+        compacted = ValueDagCompactor.optimize(puzzle, program)
+
+        self.assertEqual(len(compacted), 2)
+        self.assertEqual(
+            simulate(puzzle, compacted).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
+    def test_value_dag_compactor_keeps_original_when_no_shorter(self) -> None:
+        puzzle = Puzzle("already-compact-value-dag", (2,), (4,), 10)
+        program = [Instruction("*", 0, 0, 1)]
+
+        self.assertEqual(ValueDagCompactor.optimize(puzzle, program), program)
+
     def test_dead_code_elimination_removes_unused_instructions(self) -> None:
         puzzle = Puzzle("dead-code", (1, 2), (3,), 9)
         program = [

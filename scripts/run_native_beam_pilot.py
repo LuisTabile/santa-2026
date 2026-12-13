@@ -106,10 +106,12 @@ def select_sample(puzzles, baseline, *, seed: int, hard_count: int, random_count
 def run_pilot(args: argparse.Namespace) -> None:
     """Generate sample candidates, retain only strict gains, and validate CSV."""
     puzzles = load_puzzles(PUZZLES_PATH)
-    baseline = read_submission(BASELINE_PATH)
+    baseline_path = args.baseline or BASELINE_PATH
+    output_path = args.output or OUTPUT_PATH
+    baseline = read_submission(baseline_path)
     if set(baseline) != {puzzle.puzzle_id for puzzle in puzzles}:
         raise ValueError("Authorial baseline IDs do not match the scored puzzle set")
-    validate_submission(puzzles, BASELINE_PATH)
+    validate_submission(puzzles, baseline_path)
 
     sample = select_sample(
         puzzles,
@@ -190,9 +192,9 @@ def run_pilot(args: argparse.Namespace) -> None:
             flush=True,
         )
 
-    write_submission(OUTPUT_PATH, [(p.puzzle_id, selected[p.puzzle_id]) for p in puzzles])
-    _, baseline_score = validate_submission(puzzles, BASELINE_PATH)
-    _, candidate_score = validate_submission(puzzles, OUTPUT_PATH)
+    write_submission(output_path, [(p.puzzle_id, selected[p.puzzle_id]) for p in puzzles])
+    _, baseline_score = validate_submission(puzzles, baseline_path)
+    _, candidate_score = validate_submission(puzzles, output_path)
     print(
         f"PILOT baseline={baseline_score} candidate={candidate_score} "
         f"delta={candidate_score - baseline_score} "
@@ -206,6 +208,8 @@ def run_pilot(args: argparse.Namespace) -> None:
 def parse_args() -> argparse.Namespace:
     """Parse reproducible pilot search limits."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", type=Path, help="Validated authorial submission CSV")
+    parser.add_argument("--output", type=Path, help="Output CSV for the full authorial candidate")
     parser.add_argument("--seed", type=int, default=20261213)
     parser.add_argument("--hard-count", type=int, default=10)
     parser.add_argument("--random-count", type=int, default=10)

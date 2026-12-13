@@ -117,8 +117,7 @@ class ValueDagCompactor:
             puzzle, selected_nodes, retained, topological_order, list(instructions), original_result
         )
 
-        changed = True
-        while changed:
+        while True:
             changed = False
             active_nodes = sorted(retained)
             for node_id in active_nodes:
@@ -150,6 +149,57 @@ class ValueDagCompactor:
                         break
                 if changed:
                     break
+            if changed:
+                continue
+
+            mutations: list[tuple[int, int, int]] = []
+            for node_id in sorted(retained):
+                options = producers.get(node_id, ())
+                for producer_index in range(1, min(len(options), 5)):
+                    trial_choices = choices.copy()
+                    trial_choices[node_id] = producer_index
+                    trial = ValueDagCompactor._select_producers(
+                        nodes, producers, target_nodes, trial_choices
+                    )
+                    if trial is not None:
+                        _, trial_retained, _ = trial
+                        mutations.append((len(trial_retained), node_id, producer_index))
+
+            mutations.sort()
+            mutations = mutations[:8]
+            for mutation_index, (_, first_node, first_producer) in enumerate(mutations):
+                for _, second_node, second_producer in mutations[mutation_index + 1 :]:
+                    if first_node == second_node:
+                        continue
+                    trial_choices = choices.copy()
+                    trial_choices[first_node] = first_producer
+                    trial_choices[second_node] = second_producer
+                    trial = ValueDagCompactor._select_producers(
+                        nodes, producers, target_nodes, trial_choices
+                    )
+                    if trial is None:
+                        continue
+                    trial_nodes, trial_retained, trial_order = trial
+                    candidate = ValueDagCompactor._compile_best(
+                        puzzle,
+                        trial_nodes,
+                        trial_retained,
+                        trial_order,
+                        list(instructions),
+                        original_result,
+                    )
+                    if len(candidate) < len(best):
+                        choices = trial_choices
+                        selected_nodes = trial_nodes
+                        retained = trial_retained
+                        topological_order = trial_order
+                        best = candidate
+                        changed = True
+                        break
+                if changed:
+                    break
+            if not changed:
+                break
         return best
 
     @staticmethod

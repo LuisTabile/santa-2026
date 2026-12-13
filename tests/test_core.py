@@ -374,6 +374,21 @@ class SolverTests(unittest.TestCase):
                     all(target % factor == 0 for factor, _ in solver._factor_pairs(target))
                 )
 
+    def test_factor_pair_search_limit_exposes_more_balanced_divisors(self) -> None:
+        target = 2**7 * 3**3 * 5**2 * 7**2 * 11 * 13
+        narrow = BinaryConstructionSolver(factor_divisor_limit=128)
+        wide = BinaryConstructionSolver(factor_divisor_limit=512)
+        narrow._factorization_cache = {}
+        wide._factorization_cache = {}
+
+        narrow_pairs = narrow._factor_pairs(target, max_divisors=narrow._factor_divisor_limit)
+        wide_pairs = wide._factor_pairs(target, max_divisors=wide._factor_divisor_limit)
+
+        self.assertEqual(len(narrow_pairs), 128)
+        self.assertEqual(len(wide_pairs), 512)
+        self.assertTrue(all(target % factor == 0 for factor, _ in wide_pairs))
+        self.assertGreater(wide_pairs[-1][0], narrow_pairs[-1][0])
+
     def test_start_expression_factor_shortens_a_large_target(self) -> None:
         puzzle = Puzzle(
             "start-expression-factor",

@@ -100,13 +100,16 @@ def optimize_one(job: tuple) -> tuple[str, list, int, int]:
 def run_pilot(args: argparse.Namespace) -> None:
     """Run the fixed authorial graph-union ablation and validate its CSV."""
     puzzles = load_puzzles(PUZZLES_PATH)
-    baseline = read_submission(BASELINE_PATH)
+    baseline_path = args.baseline or BASELINE_PATH
+    output_path = args.output or OUTPUT_PATH
+    alternate_paths = [*ALTERNATE_PATHS, *(args.alternate or [])]
+    baseline = read_submission(baseline_path)
     puzzle_ids = {puzzle.puzzle_id for puzzle in puzzles}
     if set(baseline) != puzzle_ids:
         raise ValueError("Authorial baseline IDs do not match the scored puzzle set")
-    validate_submission(puzzles, BASELINE_PATH)
-    alternates = [read_submission(path) for path in ALTERNATE_PATHS]
-    for path, alternate in zip(ALTERNATE_PATHS, alternates, strict=True):
+    validate_submission(puzzles, baseline_path)
+    alternates = [read_submission(path) for path in alternate_paths]
+    for path, alternate in zip(alternate_paths, alternates, strict=True):
         if set(alternate) != puzzle_ids:
             raise ValueError(f"Authorial candidate IDs do not match for {path.name}")
         validate_submission(puzzles, path)
@@ -142,11 +145,11 @@ def run_pilot(args: argparse.Namespace) -> None:
             )
 
     write_submission(
-        OUTPUT_PATH,
+        output_path,
         [(puzzle.puzzle_id, selected[puzzle.puzzle_id]) for puzzle in puzzles],
     )
-    _, baseline_score = validate_submission(puzzles, BASELINE_PATH)
-    _, candidate_score = validate_submission(puzzles, OUTPUT_PATH)
+    _, baseline_score = validate_submission(puzzles, baseline_path)
+    _, candidate_score = validate_submission(puzzles, output_path)
     print(
         f"AUTHORIAL_GRAPH_UNION baseline={baseline_score} candidate={candidate_score} "
         f"saved={baseline_score - candidate_score} sample={len(sample)} "
@@ -158,6 +161,14 @@ def run_pilot(args: argparse.Namespace) -> None:
 def parse_args() -> argparse.Namespace:
     """Parse deterministic sample and worker limits."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", type=Path, help="Validated authorial baseline CSV")
+    parser.add_argument("--output", type=Path, help="Output CSV for the synthesized candidate")
+    parser.add_argument(
+        "--alternate",
+        type=Path,
+        action="append",
+        help="Additional locally generated candidate graph; may be supplied more than once",
+    )
     parser.add_argument("--hard-count", type=int, default=10)
     parser.add_argument("--random-count", type=int, default=10)
     parser.add_argument("--workers", type=int, default=4)

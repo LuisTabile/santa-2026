@@ -155,6 +155,7 @@ class BinaryConstructionSolver:
         include_starting_value_radices: bool = True,
         include_reverse_expression_anchors: bool = False,
         reverse_anchor_limit: int = 128,
+        factor_divisor_limit: int = 128,
     ) -> None:
         """Configure bounded reverse search, value dictionaries, and radix choices."""
         if (
@@ -163,6 +164,7 @@ class BinaryConstructionSolver:
             or initial_expression_cost < 1
             or persistent_expression_cost < 1
             or reverse_anchor_limit < 1
+            or factor_divisor_limit < 1
             or not isinstance(expression_factor_search, bool)
             or not isinstance(expression_factor_offsets, bool)
             or not isinstance(expression_factor_expression_offsets, bool)
@@ -191,6 +193,7 @@ class BinaryConstructionSolver:
         self._include_starting_value_radices = include_starting_value_radices
         self._include_reverse_expression_anchors = include_reverse_expression_anchors
         self._reverse_anchor_limit = reverse_anchor_limit
+        self._factor_divisor_limit = factor_divisor_limit
 
     def solve(
         self,
@@ -642,7 +645,9 @@ class BinaryConstructionSolver:
                             offset_expression=offset_expression,
                         )
 
-        for factor, quotient in self._factor_pairs(target, max_divisors=128):
+        for factor, quotient in self._factor_pairs(
+            target, max_divisors=self._factor_divisor_limit
+        ):
             factor_cost, factor_encoding = self._best_binary_encoding(factor)
             quotient_cost, quotient_encoding = self._best_binary_encoding(quotient)
             if factor_cost >= quotient_cost:

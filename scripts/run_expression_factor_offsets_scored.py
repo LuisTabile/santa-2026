@@ -19,7 +19,7 @@ PARTIAL_PATH = Path("artifacts/authorial-synthesis-expression-factor-offsets.par
 TEMP_PATH = Path("artifacts/authorial-synthesis-expression-factor-offsets.partial.tmp.csv")
 STATE_PATH = Path("artifacts/authorial-synthesis-expression-factor-offsets.checkpoint.json")
 TEMP_STATE_PATH = Path("artifacts/authorial-synthesis-expression-factor-offsets.checkpoint.tmp.json")
-WORKERS = 16
+WORKERS = 4
 SEED_LIMIT = 8
 CONFIGURATION = "hard-target-reverse-anchor-baseline-expression-factor-offsets-v1"
 

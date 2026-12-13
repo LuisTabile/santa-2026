@@ -27,29 +27,58 @@ def main() -> None:
     if set(baseline) != {puzzle.puzzle_id for puzzle in puzzles}:
         raise ValueError("Baseline IDs do not match the scored puzzle set")
 
-    selected = []
-    saved = 0
-    wins = 0
+    previous = read_submission(OUTPUT_PATH) if OUTPUT_PATH.exists() else {}
+    if previous and set(previous) != set(baseline):
+        raise ValueError("Previous output IDs do not match the scored puzzle set")
+    for puzzle in puzzles:
+        if previous:
+            simulate(puzzle, previous[puzzle.puzzle_id])
+
+    selected = {
+        puzzle.puzzle_id: min(
+            (baseline[puzzle.puzzle_id], previous[puzzle.puzzle_id])
+            if previous
+            else (baseline[puzzle.puzzle_id],),
+            key=len,
+        )
+        for puzzle in puzzles
+    }
+
     for index, puzzle in enumerate(puzzles, start=1):
         original = baseline[puzzle.puzzle_id]
         simulate(puzzle, original)
         candidate = ValueDagCompactor.optimize(puzzle, original)
         simulate(puzzle, candidate)
-        if len(candidate) < len(original):
-            selected.append((puzzle.puzzle_id, candidate))
-            saved += len(original) - len(candidate)
-            wins += 1
-        else:
-            selected.append((puzzle.puzzle_id, original))
+        if len(candidate) < len(selected[puzzle.puzzle_id]):
+            selected[puzzle.puzzle_id] = candidate
         if index % 100 == 0:
-            write_submission(OUTPUT_PATH, selected + [
-                (remaining.puzzle_id, baseline[remaining.puzzle_id])
-                for remaining in puzzles[index:]
-            ])
+            write_submission(
+                OUTPUT_PATH,
+                [(item.puzzle_id, selected[item.puzzle_id]) for item in puzzles],
+            )
+            saved = sum(
+                len(baseline[item.puzzle_id]) - len(selected[item.puzzle_id])
+                for item in puzzles
+            )
+            wins = sum(
+                len(selected[item.puzzle_id]) < len(baseline[item.puzzle_id])
+                for item in puzzles
+            )
             print(f"completed={index}/1000 saved={saved} wins={wins}", flush=True)
 
-    write_submission(OUTPUT_PATH, selected)
-    total = sum(len(program) for _, program in selected)
+    write_submission(
+        OUTPUT_PATH,
+        [(puzzle.puzzle_id, selected[puzzle.puzzle_id]) for puzzle in puzzles],
+    )
+    total = sum(len(program) for program in selected.values())
+    saved = sum(
+        len(baseline[puzzle.puzzle_id]) - len(selected[puzzle.puzzle_id])
+        for puzzle in puzzles
+    )
+    wins = sum(
+        len(selected[puzzle.puzzle_id]) < len(baseline[puzzle.puzzle_id])
+        for puzzle in puzzles
+    )
     print(f"VALUE_DAG_COMPACTOR_SCORE={total} saved={saved} wins={wins}", flush=True)
 
 

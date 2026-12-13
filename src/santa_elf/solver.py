@@ -148,6 +148,7 @@ class BinaryConstructionSolver:
         initial_expression_cost: int = 3,
         persistent_expression_cost: int = 1,
         expression_factor_search: bool = False,
+        expression_factor_offsets: bool = False,
         preserve_future_values: bool = False,
         include_starting_value_radices: bool = True,
         include_reverse_expression_anchors: bool = False,
@@ -161,6 +162,7 @@ class BinaryConstructionSolver:
             or persistent_expression_cost < 1
             or reverse_anchor_limit < 1
             or not isinstance(expression_factor_search, bool)
+            or not isinstance(expression_factor_offsets, bool)
             or not isinstance(include_starting_value_radices, bool)
             or not isinstance(include_reverse_expression_anchors, bool)
         ):
@@ -172,6 +174,9 @@ class BinaryConstructionSolver:
         self._initial_expression_cost = initial_expression_cost
         self._persistent_expression_cost = persistent_expression_cost
         self._expression_factor_search = expression_factor_search
+        self._expression_factor_offsets = expression_factor_offsets
+        if expression_factor_offsets and not expression_factor_search:
+            raise ValueError("expression factor offsets require expression factor search")
         self._preserve_future_values = preserve_future_values
         self._include_starting_value_radices = include_starting_value_radices
         self._include_reverse_expression_anchors = include_reverse_expression_anchors
@@ -501,22 +506,51 @@ class BinaryConstructionSolver:
             available_values = {
                 value for value in self._registers if value is not None
             }
+            offsets = tuple(sorted(value for value in available_values if value > 0))
             for factor, factor_expression in factor_expressions.items():
-                if factor <= 1 or factor >= target or target % factor:
+                if (
+                    factor <= 1
+                    or factor >= target
+                    or self._find(factor) is not None
+                ):
                     continue
                 if not self._expression_leaves(factor_expression) <= available_values:
                     continue
-                quotient = target // factor
-                quotient_cost, quotient_encoding = self._best_binary_encoding(quotient)
-                estimated_cost = factor_expression.cost + quotient_cost + 1
-                if estimated_cost < best.estimated_cost:
-                    best = _Construction(
-                        estimated_cost,
-                        quotient,
-                        factor=factor,
-                        encoding=quotient_encoding,
-                        factor_expression=factor_expression,
+                candidates = []
+                if target % factor == 0:
+                    candidates.append((target // factor, None, None))
+                if self._expression_factor_offsets:
+                    for offset in offsets:
+                        plus_numerator = target - offset
+                        if plus_numerator > 0 and plus_numerator % factor == 0:
+                            candidates.append((plus_numerator // factor, offset, "+"))
+                        minus_numerator = target + offset
+                        if (
+                            minus_numerator <= self._value_limit
+                            and minus_numerator % factor == 0
+                        ):
+                            candidates.append((minus_numerator // factor, offset, "-"))
+
+                for quotient, offset, offset_operator in candidates:
+                    quotient_cost, quotient_encoding = self._best_binary_encoding(
+                        quotient
                     )
+                    estimated_cost = (
+                        factor_expression.cost
+                        + quotient_cost
+                        + 1
+                        + (offset is not None)
+                    )
+                    if estimated_cost < best.estimated_cost:
+                        best = _Construction(
+                            estimated_cost,
+                            quotient,
+                            factor=factor,
+                            offset=offset,
+                            offset_operator=offset_operator,
+                            encoding=quotient_encoding,
+                            factor_expression=factor_expression,
+                        )
 
         for factor, quotient in self._factor_pairs(target, max_divisors=128):
             factor_cost, factor_encoding = self._best_binary_encoding(factor)

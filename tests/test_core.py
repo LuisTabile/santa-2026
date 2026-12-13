@@ -405,6 +405,37 @@ class SolverTests(unittest.TestCase):
                 shared_expression_factor_limit=1,
             )
 
+    def test_expression_factor_search_uses_offsets_from_start_expressions(self) -> None:
+        for target in (87, 93):
+            with self.subTest(target=target):
+                puzzle = Puzzle("expression-factor-offset", (3, 5), (target,), 200)
+                baseline = BinaryConstructionSolver(
+                    reverse_depth=1,
+                    reverse_beam_width=4,
+                    initial_expression_cost=2,
+                    persistent_expression_cost=2,
+                    expression_factor_search=True,
+                    include_starting_value_radices=False,
+                ).solve(puzzle, use_shallow=True)
+                with_offsets = BinaryConstructionSolver(
+                    reverse_depth=1,
+                    reverse_beam_width=4,
+                    initial_expression_cost=2,
+                    persistent_expression_cost=2,
+                    expression_factor_search=True,
+                    expression_factor_offsets=True,
+                    include_starting_value_radices=False,
+                ).solve(puzzle, use_shallow=True)
+                self.assertEqual(
+                    simulate(puzzle, with_offsets).covered_targets,
+                    frozenset({target}),
+                )
+                self.assertLess(len(with_offsets), len(baseline))
+
+    def test_expression_factor_offsets_require_factor_search(self) -> None:
+        with self.assertRaisesRegex(ValueError, "require expression factor search"):
+            BinaryConstructionSolver(expression_factor_offsets=True)
+
 
     def test_seeded_constant_basis_covers_targets_and_preserves_registers(self) -> None:
         puzzle = Puzzle("seeded-basis", (7,), (35, 49, 77), 100)

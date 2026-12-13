@@ -55,6 +55,8 @@ Rust with no third-party runtime dependencies.
    DAG for each retained path, compile its target cones, and retain the choice
    with the shortest register-valid program. Compare ascending, descending,
    and balanced-radix-cost target orders under the same search limits.
+   A small beam of partial puzzle DAGs lets a locally slightly longer target
+   recipe survive when its values unlock later targets.
 5. **Register compilation:** The retained target cones are emitted in
    topological order. A future-use-aware allocator maps the value DAG to 48
    registers, verifies every arithmetic result, and rejects any candidate that
@@ -121,16 +123,21 @@ The target-order sweep found no candidate beyond those from ascending order.
 The three orders each improved some sampled puzzles over their incumbent, but
 selecting across all orders left the total at 263,118.
 
-The solver now retains up to eight complete reverse paths within two estimated
+The solver retains up to eight complete reverse paths within two estimated
 instructions of the best, clones the current puzzle DAG, and chooses the path
-with the shortest compiled register program. On the same frozen 20-puzzle
-sample this reduced the selected candidate from 263,118 to 263,116, a net
-improvement of 23 instructions over the 263,139 baseline across three puzzles.
-An ablation with slack four and sixteen alternatives scored 263,126, so the
-smaller selection window remains the better measured setting. This gain is
-still marginal relative to the 124,842 goal; the full 1,000-puzzle candidate
-retains baseline programs for every untested puzzle and passes independent
-replay validation.
+with the shortest compiled register program. An ablation with slack four and
+sixteen alternatives scored 263,126, worse than the two-instruction slack.
+
+The new puzzle-level beam keeps several partial DAGs after each target. States
+are ranked by their current compiled instruction count plus an estimate of
+remaining target work; the estimate credits values already available that can
+produce a remaining target in one operation. On the same frozen sample, a
+width-four beam improved the total to 263,108, saving 31 instructions over the
+263,139 baseline across three puzzles. Widths two and eight scored 263,126 and
+263,124. A best-per-puzzle sweep over widths 1, 2, 3, 4, and 8 also scored
+263,108. The complete candidate keeps the baseline for untested puzzles and
+passes exact replay across all 1,000 rows. The gain remains small compared with
+the 124,842 objective, so the practice set has not been run.
 
 ## Pilot finding and next revision
 
@@ -138,8 +145,9 @@ The initial native pilot without quotient-plus-remainder lifts improved four
 of twenty sampled puzzles by a combined 30 instructions at depth six, scoring
 263,109. After adding quotient-plus-remainder lifts, the matched run improved
 three puzzles by 21 instructions, scoring 263,118; the new operator did not
-improve this sample. The saved complete CSV independently replays against all
-1,000 scored puzzles. A deeper configuration also exposed register pressure;
-the native solver now rejects that DAG and emits its deterministic binary
-fallback instead of aborting the batch. Both pilot results remain far above
-the 124,842 objective, so no full synthesis expansion has been justified.
+improve that sample. Compiled-path selection reduced the pilot to 263,116, and
+the puzzle-level beam now yields 263,108. A deeper configuration also exposed
+register pressure; the native solver rejects that DAG and emits its
+deterministic binary fallback instead of aborting the batch. These results
+remain far above the 124,842 objective, so no full synthesis expansion has
+been justified.

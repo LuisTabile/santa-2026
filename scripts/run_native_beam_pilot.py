@@ -134,45 +134,52 @@ def run_pilot(args: argparse.Namespace) -> None:
     selected_order = {puzzle.puzzle_id: "baseline" for puzzle in sample}
     by_id = {puzzle.puzzle_id: puzzle for puzzle in sample}
     for target_order in args.target_orders:
-        start = time.perf_counter()
-        result = subprocess.run(
-            command,
-            input="\n".join(encode_puzzle(puzzle, target_order) for puzzle in sample) + "\n",
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        elapsed += time.perf_counter() - start
-        if result.returncode:
-            raise RuntimeError(f"Native search failed for {target_order}:\n{result.stderr}")
-        candidates = parse_native_output(result.stdout)
-        if set(candidates) != set(by_id):
-            raise ValueError(f"Native solver returned an incomplete {target_order} run")
-
-        order_wins = 0
-        order_score_delta = 0
-        for puzzle_id, raw_candidate in candidates.items():
-            puzzle = by_id[puzzle_id]
-            candidate = raw_candidate
-            if len(candidate) <= len(baseline[puzzle_id]) * 1.25:
-                candidate = DeadCodeEliminator.optimize(puzzle, candidate, strategy="greedy-cone")
-                candidate = ValueDagCompactor.optimize(
-                    puzzle,
-                    candidate,
-                    search_two_step_target_recipes=True,
+        for puzzle_beam in args.puzzle_beams:
+            start = time.perf_counter()
+            result = subprocess.run(
+                [*command, "--puzzle-beam", str(puzzle_beam)],
+                input="\n".join(encode_puzzle(puzzle, target_order) for puzzle in sample) + "\n",
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            elapsed += time.perf_counter() - start
+            if result.returncode:
+                raise RuntimeError(
+                    f"Native search failed for order={target_order}, beam={puzzle_beam}:\n"
+                    f"{result.stderr}"
                 )
-            simulate(puzzle, candidate)
-            order_score_delta += len(candidate) - len(baseline[puzzle_id])
-            if len(candidate) < len(baseline[puzzle_id]):
-                order_wins += 1
-            if len(candidate) < len(selected[puzzle_id]):
-                selected[puzzle_id] = candidate
-                selected_order[puzzle_id] = target_order
-        print(
-            f"ORDER={target_order} baseline_delta={order_score_delta} "
-            f"strict_wins={order_wins} sample={len(sample)}",
-            flush=True,
-        )
+            candidates = parse_native_output(result.stdout)
+            if set(candidates) != set(by_id):
+                raise ValueError(
+                    f"Native solver returned an incomplete run for order={target_order}, "
+                    f"beam={puzzle_beam}"
+                )
+
+            order_wins = 0
+            order_score_delta = 0
+            for puzzle_id, raw_candidate in candidates.items():
+                puzzle = by_id[puzzle_id]
+                candidate = raw_candidate
+                if len(candidate) <= len(baseline[puzzle_id]) * 1.25:
+                    candidate = DeadCodeEliminator.optimize(puzzle, candidate, strategy="greedy-cone")
+                    candidate = ValueDagCompactor.optimize(
+                        puzzle,
+                        candidate,
+                        search_two_step_target_recipes=True,
+                    )
+                simulate(puzzle, candidate)
+                order_score_delta += len(candidate) - len(baseline[puzzle_id])
+                if len(candidate) < len(baseline[puzzle_id]):
+                    order_wins += 1
+                if len(candidate) < len(selected[puzzle_id]):
+                    selected[puzzle_id] = candidate
+                    selected_order[puzzle_id] = f"{target_order}/beam{puzzle_beam}"
+            print(
+                f"ORDER={target_order} beam={puzzle_beam} baseline_delta={order_score_delta} "
+                f"strict_wins={order_wins} sample={len(sample)}",
+                flush=True,
+            )
 
     for puzzle in sample:
         incumbent_size = len(baseline[puzzle.puzzle_id])
@@ -190,7 +197,8 @@ def run_pilot(args: argparse.Namespace) -> None:
         f"PILOT baseline={baseline_score} candidate={candidate_score} "
         f"delta={candidate_score - baseline_score} "
         f"wins={sum(selected_order[p.puzzle_id] != 'baseline' for p in sample)} "
-        f"sample={len(sample)} orders={','.join(args.target_orders)} seconds={elapsed:.2f}",
+        f"sample={len(sample)} orders={','.join(args.target_orders)} "
+        f"beams={','.join(map(str, args.puzzle_beams))} seconds={elapsed:.2f}",
         flush=True,
     )
 
@@ -214,6 +222,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--candidate-slack", type=int, default=2)
     parser.add_argument("--candidate-limit", type=int, default=8)
+    parser.add_argument(
+        "--puzzle-beams",
+        type=lambda value: tuple(int(part) for part in value.split(",") if part),
+        default=(1,),
+        help="Comma-separated partial-puzzle beam widths to compare",
+    )
     args = parser.parse_args()
     if min(args.hard_count, args.width, args.depth, args.seeds, args.anchors, args.expansions) < 1:
         parser.error("all search limits and the hard sample size must be positive")
@@ -223,7 +237,9 @@ def parse_args() -> argparse.Namespace:
     if not args.target_orders or not set(args.target_orders).issubset(supported_orders):
         parser.error("target orders must be ascending, descending, or balanced-radix-cost")
     if args.candidate_slack < 0 or args.candidate_limit < 1:
-        parser.error("candidate slack must be nonnegative and candidate limit must be positive")
+        parser.error("candidate slack must be nonnegative and beam limits must be positive")
+    if not args.puzzle_beams or min(args.puzzle_beams) < 1:
+        parser.error("puzzle beam widths must be positive")
     return args
 
 

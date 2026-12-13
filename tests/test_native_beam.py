@@ -93,6 +93,14 @@ class NativeBeamTests(unittest.TestCase):
         for puzzle in puzzles:
             simulate(puzzle, first[puzzle.puzzle_id])
 
+    def test_partial_puzzle_beam_preserves_exact_target_coverage(self) -> None:
+        rng = random.Random(4891)
+        puzzles = [self.random_puzzle(rng, index) for index in range(4)]
+        programs = self.solve(puzzles, puzzle_beam=3)
+        for puzzle in puzzles:
+            result = simulate(puzzle, programs[puzzle.puzzle_id])
+            self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
+
     def random_puzzle(self, rng: random.Random, index: int) -> Puzzle:
         """Create targets from legal arithmetic over a deterministic seed set."""
         starts = tuple(rng.randint(2, 16) for _ in range(rng.randint(1, 4)))
@@ -113,7 +121,12 @@ class NativeBeamTests(unittest.TestCase):
         targets = tuple(sorted(rng.sample(sorted(available), min(5, len(available)))))
         return Puzzle(f"random_{index:02d}", starts, targets, 10_000)
 
-    def solve(self, puzzles: list[Puzzle]) -> dict[str, list[Instruction]]:
+    def solve(
+        self,
+        puzzles: list[Puzzle],
+        *,
+        puzzle_beam: int = 1,
+    ) -> dict[str, list[Instruction]]:
         """Run the solver with conservative limits and parse every response."""
         lines = []
         for puzzle in puzzles:
@@ -135,6 +148,7 @@ class NativeBeamTests(unittest.TestCase):
                 "--seeds", "24",
                 "--anchors", "32",
                 "--expansions", "20000",
+                "--puzzle-beam", str(puzzle_beam),
             ],
             input="\n".join(lines) + "\n",
             capture_output=True,

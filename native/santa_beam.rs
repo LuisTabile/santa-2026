@@ -407,6 +407,7 @@ struct SearchConfig {
     expansion_limit: usize,
     candidate_slack: u16,
     candidate_limit: usize,
+    puzzle_beam_width: usize,
 }
 
 fn anchor_rank(target: i64, expression: &LocalExpression) -> (u32, u32, u16, u32, i64) {
@@ -831,6 +832,34 @@ fn estimated_path_cost(
     })
 }
 
+fn estimated_radix_cost(mut value: i64) -> u16 {
+    if value <= 1 {
+        return 0;
+    }
+    let mut digits = Vec::new();
+    while value > 0 {
+        let mut digit = value % 32;
+        value /= 32;
+        if digit > 16 {
+            digit -= 32;
+            value += 1;
+        }
+        digits.push(digit);
+    }
+    let leading_digit_cost = digits
+        .last()
+        .map(|digit| digit.abs().ilog2() as u16)
+        .unwrap_or(0);
+    let horner_cost = digits.len().saturating_sub(1) as u16;
+    let adjustment_cost = digits[..digits.len().saturating_sub(1)]
+        .iter()
+        .filter(|&&digit| digit != 0)
+        .count() as u16;
+    leading_digit_cost
+        .saturating_add(horner_cost)
+        .saturating_add(adjustment_cost)
+}
+
 fn reverse_predecessors(value: i64, anchor: i64, limit: i64) -> Vec<(i64, Operator, bool)> {
     let mut result = Vec::with_capacity(4);
     if value > anchor {
@@ -895,57 +924,85 @@ impl PuzzleSolver {
         self.start_nodes = self.dag.initialize_basis(&self.starts, self.limit);
         self.active.extend(self.start_nodes.iter().copied());
         self.target_nodes.clear();
+        let mut states = vec![self.clone()];
 
-        for &target in &self.targets.clone() {
-            if let Some(&existing) = self.dag.by_value.get(&target) {
-                self.dag.activate_cone(existing, &mut self.active);
-                self.target_nodes.push(existing);
-                continue;
-            }
-            let completed_targets = self.target_nodes.clone();
-            let (catalog, anchors) = build_catalog(
-                &self.dag,
-                &self.active,
-                &self.start_nodes,
-                &completed_targets,
-                target,
-                self.limit,
-                self.config,
-            );
-            let solutions = search_target(target, &catalog, &anchors, self.limit, self.config);
-            let mut best_trial: Option<(usize, PuzzleSolver)> = None;
-            for solution in solutions {
-                let mut trial = self.clone();
-                let root = trial.materialize_solution(target, &catalog, solution);
-                trial.dag.activate_cone(root, &mut trial.active);
-                trial.target_nodes.push(root);
-                let Some(program) = trial.compile() else {
+        for (target_index, &target) in self.targets.iter().enumerate() {
+            let remaining_targets = &self.targets[target_index + 1..];
+            let mut ranked_states = Vec::new();
+            for mut state in states {
+                if let Some(&existing) = state.dag.by_value.get(&target) {
+                    state.dag.activate_cone(existing, &mut state.active);
+                    state.target_nodes.push(existing);
+                    if let Some(rank) = state.state_priority(remaining_targets) {
+                        ranked_states.push((rank, state));
+                    }
                     continue;
-                };
-                if best_trial
-                    .as_ref()
-                    .is_none_or(|(best_length, _)| program.len() < *best_length)
-                {
-                    best_trial = Some((program.len(), trial));
+                }
+
+                let (catalog, anchors) = build_catalog(
+                    &state.dag,
+                    &state.active,
+                    &state.start_nodes,
+                    &state.target_nodes,
+                    target,
+                    state.limit,
+                    state.config,
+                );
+                let solutions =
+                    search_target(target, &catalog, &anchors, state.limit, state.config);
+                let mut added_candidate = false;
+                for solution in solutions {
+                    let mut trial = state.clone();
+                    let root = trial.materialize_solution(target, &catalog, solution);
+                    trial.dag.activate_cone(root, &mut trial.active);
+                    trial.target_nodes.push(root);
+                    if let Some(rank) = trial.state_priority(remaining_targets) {
+                        ranked_states.push((rank, trial));
+                        added_candidate = true;
+                    }
+                }
+                if !added_candidate {
+                    let mut trial = state;
+                    let root = trial.dag.ensure_binary(
+                        target,
+                        trial.dag.by_value[&1],
+                        trial.limit,
+                    );
+                    trial.dag.activate_cone(root, &mut trial.active);
+                    trial.target_nodes.push(root);
+                    if let Some(rank) = trial.state_priority(remaining_targets) {
+                        ranked_states.push((rank, trial));
+                    }
                 }
             }
-            if let Some((_, trial)) = best_trial {
-                self.dag = trial.dag;
-                self.active = trial.active;
-                self.target_nodes = trial.target_nodes;
-            } else {
-                let root = self.dag.ensure_binary(target, self.dag.by_value[&1], self.limit);
-                self.dag.activate_cone(root, &mut self.active);
-                self.target_nodes.push(root);
+            ranked_states.sort_by(|left, right| left.0.cmp(&right.0));
+            ranked_states.truncate(self.config.puzzle_beam_width.max(1));
+            states = ranked_states.into_iter().map(|(_, state)| state).collect();
+            if states.is_empty() {
+                break;
             }
         }
-        if let Some(program) = self.compile() {
-            return program;
+
+        if let Some(winner) = states
+            .into_iter()
+            .filter_map(|state| state.compile().map(|program| (program.len(), state)))
+            .min_by_key(|(length, _)| *length)
+            .map(|(_, state)| state)
+        {
+            *self = winner;
+            return self
+                .compile()
+                .expect("selected complete state was already compiled successfully");
         }
 
         // A mathematically valid graph can exceed the fixed register budget.
-        // Fall back to a compact, deterministic binary DAG instead of aborting
-        // the whole puzzle batch.
+        // Fall back to a deterministic binary DAG instead of aborting the batch.
+        self.reset_to_binary();
+        self.compile()
+            .expect("binary fallback graph must fit the competition register budget")
+    }
+
+    fn reset_to_binary(&mut self) {
         self.dag = ValueDag::default();
         self.active.clear();
         self.target_nodes.clear();
@@ -957,8 +1014,66 @@ impl PuzzleSolver {
             self.dag.activate_cone(root, &mut self.active);
             self.target_nodes.push(root);
         }
-        self.compile()
-            .expect("binary fallback graph must fit the competition register budget")
+    }
+
+    fn state_priority(&self, remaining_targets: &[i64]) -> Option<(u64, usize, Vec<i64>)> {
+        let instruction_count = self.compile()?.len();
+        let mut available_nodes = self.start_nodes.clone();
+        available_nodes.extend(self.target_nodes.iter().copied());
+        let mut recent_active: Vec<usize> = self.active.iter().copied().collect();
+        recent_active.sort_unstable_by(|left, right| right.cmp(left));
+        available_nodes.extend(recent_active.into_iter().take(48));
+        available_nodes.sort_unstable();
+        available_nodes.dedup();
+
+        let mut available_values: Vec<i64> = available_nodes
+            .into_iter()
+            .map(|node_id| self.dag.nodes[node_id].value)
+            .collect();
+        available_values.sort_unstable();
+        available_values.dedup();
+
+        let mut one_step_values: HashSet<i64> = available_values.iter().copied().collect();
+        for left_index in 0..available_values.len() {
+            let left = available_values[left_index];
+            for &right in &available_values[..=left_index] {
+                if let Some(sum) = left.checked_add(right).filter(|&value| value <= self.limit) {
+                    one_step_values.insert(sum);
+                }
+                if left > right {
+                    one_step_values.insert(left - right);
+                } else if right > left {
+                    one_step_values.insert(right - left);
+                }
+                if right > 0 && left <= self.limit / right {
+                    one_step_values.insert(left * right);
+                }
+                if right > 0 && left % right == 0 {
+                    one_step_values.insert(left / right);
+                }
+                if left > 0 && right % left == 0 {
+                    one_step_values.insert(right / left);
+                }
+            }
+        }
+
+        let estimated_remaining: u64 = remaining_targets
+            .iter()
+            .map(|target| {
+                if available_values.binary_search(target).is_ok() {
+                    0
+                } else if one_step_values.contains(target) {
+                    1
+                } else {
+                    estimated_radix_cost(*target) as u64
+                }
+            })
+            .sum();
+        Some((
+            instruction_count as u64 + estimated_remaining,
+            instruction_count,
+            available_values,
+        ))
     }
 
     fn materialize_solution(
@@ -1132,6 +1247,7 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
         expansion_limit: 250_000,
         candidate_slack: 2,
         candidate_limit: 8,
+        puzzle_beam_width: 1,
     };
     let mut index = 1;
     while index < args.len() {
@@ -1149,6 +1265,7 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
             "--expansions" => config.expansion_limit = value.max(1),
             "--candidate-slack" => config.candidate_slack = value.min(u16::MAX as usize) as u16,
             "--candidate-limit" => config.candidate_limit = value.max(1),
+            "--puzzle-beam" => config.puzzle_beam_width = value.max(1),
             option => return Err(format!("unknown option {option}")),
         }
         index += 2;
@@ -1294,6 +1411,7 @@ mod tests {
                 expansion_limit: 1,
                 candidate_slack: 2,
                 candidate_limit: 8,
+                puzzle_beam_width: 1,
             },
         };
 

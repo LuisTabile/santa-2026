@@ -20,6 +20,15 @@ class _ValueNode:
     right: int | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class _ValueProducer:
+    """One locally observed operation that produces a value node."""
+
+    operator: str
+    left: int
+    right: int
+
+
 class ValueDagCompactor:
     """Rebuild a program after sharing values and lowering register pressure."""
 
@@ -30,16 +39,17 @@ class ValueDagCompactor:
     ) -> list[Instruction]:
         """Deduplicate equal values, retain target ancestors, and reallocate registers.
 
-        The input program supplies candidate arithmetic expressions only. Every
-        numeric value keeps its first observed producer, so the resulting DAG is
-        deterministic and independent of any external solution portfolio. If the
-        compacted graph cannot be allocated or is not shorter, the original
-        program is returned.
+        The input program supplies candidate arithmetic expressions only. The
+        first observed producer anchors each value, and later observed producers
+        are tested as local rewrites. The result is deterministic and independent
+        of external solution portfolios. If no shorter replay-valid graph can be
+        allocated, the original program is returned.
         """
         instructions = tuple(program)
         original_result = simulate(puzzle, instructions)
         nodes: list[_ValueNode] = []
         value_to_node: dict[int, int] = {}
+        producers: dict[int, list[_ValueProducer]] = {}
         register_nodes: list[int] = []
         for register, value in enumerate(puzzle.starting_values):
             node_id = value_to_node.get(value)
@@ -70,30 +80,133 @@ class ValueDagCompactor:
             node_id = value_to_node.get(value)
             if node_id is None:
                 node_id = len(nodes)
+                producer = _ValueProducer(
+                    instruction.operator,
+                    register_nodes[instruction.source_a],
+                    register_nodes[instruction.source_b],
+                )
                 nodes.append(
                     _ValueNode(
                         value,
-                        instruction.operator,
-                        register_nodes[instruction.source_a],
-                        register_nodes[instruction.source_b],
+                        producer.operator,
+                        producer.left,
+                        producer.right,
                     )
                 )
                 value_to_node[value] = node_id
+                producers[node_id] = [producer]
+            elif nodes[node_id].operator is not None:
+                producer = _ValueProducer(
+                    instruction.operator,
+                    register_nodes[instruction.source_a],
+                    register_nodes[instruction.source_b],
+                )
+                options = producers[node_id]
+                if producer not in options:
+                    options.append(producer)
             register_nodes[instruction.destination] = node_id
             register_values[instruction.destination] = value
 
         target_nodes = {value_to_node[target] for target in puzzle.targets}
-        retained = set(target_nodes)
-        pending = list(target_nodes)
-        while pending:
-            node = nodes[pending.pop()]
-            for dependency in (node.left, node.right):
-                if dependency is not None and dependency not in retained:
-                    retained.add(dependency)
-                    pending.append(dependency)
+        choices: dict[int, int] = {}
+        selected = ValueDagCompactor._select_producers(nodes, producers, target_nodes, choices)
+        if selected is None:
+            return list(instructions)
+        selected_nodes, retained, topological_order = selected
+        best = ValueDagCompactor._compile_best(
+            puzzle, selected_nodes, retained, topological_order, list(instructions), original_result
+        )
 
-        schedules = [sorted(retained), ValueDagCompactor._pressure_order(nodes, retained)]
-        best = list(instructions)
+        changed = True
+        while changed:
+            changed = False
+            active_nodes = sorted(retained)
+            for node_id in active_nodes:
+                options = producers.get(node_id, ())
+                for producer_index in range(1, min(len(options), 5)):
+                    trial_choices = choices.copy()
+                    trial_choices[node_id] = producer_index
+                    trial = ValueDagCompactor._select_producers(
+                        nodes, producers, target_nodes, trial_choices
+                    )
+                    if trial is None:
+                        continue
+                    trial_nodes, trial_retained, trial_order = trial
+                    candidate = ValueDagCompactor._compile_best(
+                        puzzle,
+                        trial_nodes,
+                        trial_retained,
+                        trial_order,
+                        best,
+                        original_result,
+                    )
+                    if len(candidate) < len(best):
+                        choices = trial_choices
+                        selected_nodes = trial_nodes
+                        retained = trial_retained
+                        topological_order = trial_order
+                        best = candidate
+                        changed = True
+                        break
+                if changed:
+                    break
+        return best
+
+    @staticmethod
+    def _select_producers(
+        nodes: list[_ValueNode],
+        producers: dict[int, list[_ValueProducer]],
+        targets: set[int],
+        choices: dict[int, int],
+    ) -> tuple[list[_ValueNode], set[int], list[int]] | None:
+        """Build an acyclic target cone using the selected observed producers."""
+        selected_nodes = nodes.copy()
+        retained: set[int] = set()
+        visiting: set[int] = set()
+        order: list[int] = []
+
+        def visit(node_id: int) -> bool:
+            if node_id in retained:
+                return True
+            if node_id in visiting:
+                return False
+            visiting.add(node_id)
+            node = nodes[node_id]
+            options = producers.get(node_id)
+            if options:
+                producer = options[choices.get(node_id, 0)]
+                selected_nodes[node_id] = _ValueNode(
+                    node.value, producer.operator, producer.left, producer.right
+                )
+                node = selected_nodes[node_id]
+            for dependency in (node.left, node.right):
+                if dependency is not None and not visit(dependency):
+                    return False
+            visiting.remove(node_id)
+            retained.add(node_id)
+            order.append(node_id)
+            return True
+
+        for target_node in targets:
+            if not visit(target_node):
+                return None
+        return selected_nodes, retained, order
+
+    @staticmethod
+    def _compile_best(
+        puzzle: Puzzle,
+        nodes: list[_ValueNode],
+        retained: set[int],
+        topological_order: list[int],
+        incumbent: list[Instruction],
+        original_result,
+    ) -> list[Instruction]:
+        """Return the shortest replay-valid result from available DAG schedules."""
+        schedules = [
+            topological_order,
+            ValueDagCompactor._pressure_order(nodes, retained),
+        ]
+        best = incumbent
         for schedule in schedules:
             compacted = ValueDagCompactor._compile_schedule(
                 puzzle, nodes, retained, schedule
@@ -140,10 +253,14 @@ class ValueDagCompactor:
 
             def projected_live_count(node_id: int) -> tuple[int, int, int]:
                 node = nodes[node_id]
-                dependencies = [node.left, node.right]
+                dependencies = Counter(
+                    dependency
+                    for dependency in (node.left, node.right)
+                    if dependency is not None
+                )
                 next_live = len(live)
-                for dependency in dependencies:
-                    if dependency is not None and remaining_uses[dependency] == 1:
+                for dependency, uses_here in dependencies.items():
+                    if remaining_uses[dependency] == uses_here:
                         next_live -= 1
                 if remaining_uses[node_id]:
                     next_live += 1

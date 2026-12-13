@@ -108,6 +108,23 @@ class SolverTests(unittest.TestCase):
                 if dependency in positions:
                     self.assertLess(positions[dependency], positions[node_id])
 
+    def test_value_dag_compactor_can_select_a_shorter_alternate_producer(self) -> None:
+        puzzle = Puzzle("alternate-value-producer", (2, 3, 10), (7, 70), 100)
+        program = [
+            Instruction("+", 0, 1, 3),
+            Instruction("+", 3, 0, 4),
+            Instruction("-", 2, 1, 5),
+            Instruction("*", 4, 2, 6),
+        ]
+
+        compacted = ValueDagCompactor.optimize(puzzle, program)
+
+        self.assertEqual(len(compacted), 2)
+        self.assertEqual(
+            simulate(puzzle, compacted).covered_targets,
+            frozenset(puzzle.targets),
+        )
+
     def test_dead_code_elimination_removes_unused_instructions(self) -> None:
         puzzle = Puzzle("dead-code", (1, 2), (3,), 9)
         program = [

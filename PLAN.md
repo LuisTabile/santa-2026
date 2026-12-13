@@ -25,7 +25,9 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 
 ## Verification evidence
 
-- 44 tests pass with `python -m unittest discover -s tests -v`.
+- 68 tests pass with `python -m unittest discover -s tests -q` (latest complete run: 279.1 seconds).
+- The best independently generated candidate is `artifacts/authorial-synthesis-two-step-recipes.csv`: 263,139 instructions across all 1,000 scored puzzles, fully replay-validated and 138,297 above the 124,842 reference. It does not use public solution rows; reaching a lower score remains open.
+- A depth-3, width-32 reverse-anchor regeneration on the five costliest puzzles produced no strict improvements and kept the full validated score at 263,139. See [the authorial search plan](docs/authorial-solver-plan.md).
 - The solver produced and validated programs for all 1,000 scored puzzle IDs.
 - The scored programs total 946,817 instructions, 36.5% fewer than the 1,490,379-instruction Kaggle sample.
 - The largest scored program has 2,127 instructions and a 30,518-byte program cell, below the competition limits.

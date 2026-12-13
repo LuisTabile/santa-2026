@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **266,283 instructions** across all 1,000 scored puzzles. It is fully replay-validated and improves the previous 266,290 candidate by seven instructions on one puzzle, with no per-puzzle regressions. It remains **141,441 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **263,139 instructions** across all 1,000 scored puzzles. It is fully replay-validated and improves the 263,391 direct-rewrite candidate by 252 instructions across 100 puzzles. It remains **138,297 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
 
 Separately, the best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -47,7 +47,7 @@ The value-DAG compactor extracts intermediate values from a locally generated ca
 
 The shared-expression-factor experiment was also measured on practice data and on a small scored pilot. Its practice result is not a controlled comparison because the solver configuration differs from that of the scored incumbent. The scored pilot produced only seven net instructions of improvement across its first 12 puzzles, and a corrected exact-cost benchmark exceeded the practical runtime budget. It was not promoted as a full pass. See [the research plan](docs/authorial-solver-plan.md) for experiment details.
 
-A separate authorial extension searches constructions where a locally generated expression factor is multiplied by a quotient and then adjusted by a live register value. On six difficult scored puzzles, this reduced the selected incumbent total by 20 instructions across three puzzles, with no regressions. The full checkpointed pass is still at 142 of 1,000 searches; its partial total of 265,976 remains above the compacted candidate. Details are in [the solver research plan](docs/authorial-solver-plan.md).
+A separate authorial extension searches constructions where a locally generated expression factor is multiplied by a quotient and then adjusted by a live register value. On six difficult scored puzzles, this reduced the selected incumbent total by 20 instructions across three puzzles, with no regressions. The full checkpointed pass stopped at 142 of 1,000 searches after more than 8,200 CPU seconds per worker without checkpoint progress; its preserved partial total of 265,976 remains above the compacted candidate. A reverse-anchor regeneration pilot on five costliest puzzles produced no wins and took about 15 minutes. Details and reproduction commands are in [the solver research plan](docs/authorial-solver-plan.md).
 
 To reproduce the 266,290 baseline, place the scored puzzle CSV at `data/puzzles.csv` and the validated 268,704-instruction candidate at `artifacts/authorial-synthesis-radices-256.csv`. Run `python scripts/run_hard_target_schedule.py`. To reproduce the latest 266,283 candidate, keep the baseline at `artifacts/authorial-synthesis-hard-target-schedule.csv` and run `python scripts/run_reverse_anchor_sample.py`. Validate `artifacts/authorial-synthesis-reverse-anchor-sample.csv` with `python -m santa_elf validate data/puzzles.csv artifacts/authorial-synthesis-reverse-anchor-sample.csv`. Generated CSV files remain under ignored `artifacts/`.
 

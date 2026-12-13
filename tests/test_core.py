@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from santa_elf.families import has_independent_target_profile
 from santa_elf.models import Instruction, Puzzle, PuzzleError
 from santa_elf.optimizer import DeadCodeEliminator, ValueDagCompactor, _ValueNode
 from santa_elf.simulator import ProgramError, simulate
@@ -66,6 +67,20 @@ class SimulatorTests(unittest.TestCase):
 
 
 class SolverTests(unittest.TestCase):
+    def test_independent_target_profile_uses_only_target_range_and_count(self) -> None:
+        narrow = Puzzle("narrow-targets", (3, 7), tuple(range(100, 108)), 1_000)
+        wide = Puzzle(
+            "wide-targets",
+            (3, 7),
+            (100, 1_000, 10_000, 50_000, 100_000, 200_000, 300_000),
+            500_000,
+        )
+        short = Puzzle("short-target-list", (3, 7), (100, 101, 102, 103, 104, 105), 1_000)
+
+        self.assertTrue(has_independent_target_profile(narrow))
+        self.assertFalse(has_independent_target_profile(wide))
+        self.assertFalse(has_independent_target_profile(short))
+
     def test_value_dag_compactor_shares_duplicate_intermediate_values(self) -> None:
         puzzle = Puzzle("duplicate-value-dag", (1, 2), (3, 6), 10)
         program = [

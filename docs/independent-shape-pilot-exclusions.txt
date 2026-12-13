@@ -1,0 +1,19 @@
+# Puzzle IDs evaluated before the third independent-profile pilot.
+scored_0137
+scored_0986
+scored_0331
+scored_0744
+scored_0306
+scored_0051
+scored_0069
+scored_0450
+scored_0405
+scored_0183
+scored_0762
+scored_0269
+scored_0168
+scored_0774
+scored_0129
+scored_0370
+scored_0638
+scored_0258

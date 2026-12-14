@@ -186,6 +186,19 @@ three puzzles by 21 instructions, scoring 263,118; the new operator did not
 improve that sample. Compiled-path selection reduced the pilot to 263,116, and
 the puzzle-level beam first yielded 263,108. A deeper configuration also exposed
 register pressure; the native solver rejects that DAG and emits its
-deterministic binary fallback instead of aborting the batch. These results
-remain far above the 124,842 objective, so no full synthesis expansion has
-been justified.
+deterministic binary fallback instead of aborting the batch. Those early
+results did not justify a full sweep. A later deeper seeded continuation did
+show repeatable gains and is recorded below.
+
+## Deep seeded search continuation
+
+The solver was later run with width 64, depth 8, 256 seeds, 512 anchors, one
+million expansions, candidate slack 3, candidate limit 16, ascending target
+order, and puzzle beam 4. The first batch used 12 highest-cost plus 12 seeded
+random puzzles; nine subsequent batches used one highest-cost plus 23 seeded
+random puzzles each. Starting from the 251,471 authorial route candidate, the
+ten batches saved 2,595 instructions and produced a fully replay-validated
+1,000-row candidate at **248,876**. Each stage was chained from the prior
+locally generated artifact and accepted only shorter replay-valid programs.
+The result remains 124,034 above the 124,842 reference. Detailed per-seed
+scores and exact reproduction commands are in the [authorial solver plan](authorial-solver-plan.md).

@@ -24,6 +24,25 @@ Starting from the 261,383 authorial candidate, a deterministic randomized target
 
 Subsequent continuation from the authorial internal-rewrite candidate (256,633) raised the residual cap to 1,048,576 and multiplier cap to 1,024. The top-100 pilot reduced the score to 253,531; continuing through all 928 eligible puzzles produced **252,024**, improving 138 puzzles and saving 1,507 instructions in 1,968.54 seconds. Widening the hub catalog from 24 to 40 and retaining up to 32 routes per target was then tested on the top 100 cases. That pilot saved 56 instructions in 475.49 seconds, so it was expanded to all 928 eligible puzzles. The full continuation from that checkpoint saved a further 497 instructions, with 94 strict improvements, in 2,968.86 seconds. The combined wider-route change saved 553 instructions from 252,024 and produced a fully replay-validated **251,471** candidate across all 1,000 puzzles. Reproduce the final sweep with `python scripts/run_shared_product_pilot.py --baseline artifacts/authorial-shared-product-routes32-hubs40-top100.csv --output artifacts/authorial-shared-product-routes32-hubs40-all.csv --limit 1000 --workers 8 --milp-time-limit 2 --residual-limit 1048576 --multiplier-limit 1024 --hub-limit 40 --routes-per-target 32`, then validate with `python -m santa_elf validate data/puzzles.csv artifacts/authorial-shared-product-routes32-hubs40-all.csv`. The remaining gap to 124,842 is 126,629; the objective is open.
 
+### Native beam continuation on fresh random samples
+
+With the wider-route candidate frozen at 251,471, ten native search batches were chained using only puzzle inputs and the current authorial candidate. The first batch used 12 highest-cost puzzles and 12 seeded random puzzles; the next nine used one highest-cost puzzle and 23 seeded random puzzles each. All runs used width 64, depth 8, 256 seeds, 512 anchors, one million expansions, candidate slack 3, candidate limit 16, ascending target order, and puzzle beam 4. The runner independently replayed every candidate, selected only strict per-puzzle improvements, and wrote a full 1,000-row fallback-preserving CSV after each batch.
+
+| Seed | Baseline | Candidate | Saved | Strict wins | Search seconds |
+|---:|---:|---:|---:|---:|---:|
+| 20261213 | 251,471 | 251,405 | 66 | 5 | 721.01 |
+| 20261214 | 251,405 | 251,247 | 158 | 5 | 809.96 |
+| 20261215 | 251,247 | 250,902 | 345 | 13 | 738.67 |
+| 20261216 | 250,902 | 250,606 | 296 | 9 | 818.18 |
+| 20261217 | 250,606 | 250,172 | 434 | 10 | 661.54 |
+| 20261218 | 250,172 | 249,855 | 317 | 10 | 665.43 |
+| 20261219 | 249,855 | 249,629 | 226 | 7 | 678.03 |
+| 20261220 | 249,629 | 249,401 | 228 | 11 | 604.04 |
+| 20261221 | 249,401 | 248,989 | 412 | 10 | 755.41 |
+| 20261222 | 248,989 | **248,876** | 113 | 8 | 632.56 |
+
+Together the ten batches saved 2,595 instructions over the 251,471 candidate. The final output passed `python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-deep-seed20261222.csv`, validating all 1,000 programs. This remains 124,034 above the 124,842 reference, so the authorial objective remains open. Reproduce the last step from the preceding checkpoint with `python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-beam-deep-seed20261221.csv --output artifacts/authorial-native-beam-deep-seed20261222.csv --hard-count 1 --random-count 23 --seed 20261222 --width 64 --depth 8 --seeds 256 --anchors 512 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 4`.
+
 Reproduce the latest pass from the 259,802 authorial CSV with `python scripts/run_shared_product_pilot.py --baseline artifacts/authorial-shared-product-residual512-all-pilot.csv --output artifacts/authorial-shared-product-residual1024-all-pilot.csv --limit 671 --workers 6 --milp-time-limit 2 --residual-limit 1024`. The runner ranks route-eligible puzzles deterministically by route count, then baseline length and ID. Intermediate artifacts are ignored by Git. Earlier experiments in this document record the 261,383 checkpoint and its reproduction.
 
 ## Evaluated experiment: shared internal producer rewrites

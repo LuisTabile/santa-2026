@@ -39,9 +39,17 @@ With the wider-route candidate frozen at 251,471, ten native search batches were
 | 20261219 | 249,855 | 249,629 | 226 | 7 | 678.03 |
 | 20261220 | 249,629 | 249,401 | 228 | 11 | 604.04 |
 | 20261221 | 249,401 | 248,989 | 412 | 10 | 755.41 |
-| 20261222 | 248,989 | **248,876** | 113 | 8 | 632.56 |
+| 20261222 | 248,989 | 248,876 | 113 | 8 | 632.56 |
+| 20261223 | 248,876 | 248,632 | 244 | 10 | 644.48 |
+| 20261224 | 248,632 | 248,300 | 332 | 9 | 585.39 |
+| 20261225 | 248,300 | 247,940 | 360 | 9 | 793.46 |
+| 20261226 | 247,940 | 247,726 | 214 | 6 | 689.62 |
+| 20261227 | 247,726 | 247,487 | 239 | 7 | 744.54 |
+| 20261228 | 247,487 | 247,181 | 306 | 7 | 755.92 |
+| 20261229 | 247,181 | 247,039 | 142 | 5 | 707.94 |
+| 20261230 | 247,039 | **246,733** | 306 | 10 | 639.83 |
 
-Together the ten batches saved 2,595 instructions over the 251,471 candidate. The final output passed `python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-deep-seed20261222.csv`, validating all 1,000 programs. This remains 124,034 above the 124,842 reference, so the authorial objective remains open. Reproduce the last step from the preceding checkpoint with `python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-beam-deep-seed20261221.csv --output artifacts/authorial-native-beam-deep-seed20261222.csv --hard-count 1 --random-count 23 --seed 20261222 --width 64 --depth 8 --seeds 256 --anchors 512 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 4`.
+Together the eighteen batches saved 4,738 instructions over the 251,471 candidate in 12,646.01 search seconds. The final output passed `python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-deep-seed20261230.csv`, validating all 1,000 programs. This remains 121,891 above the 124,842 reference, so the authorial objective remains open. Reproduce the last step from the preceding checkpoint with `python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-beam-deep-seed20261229.csv --output artifacts/authorial-native-beam-deep-seed20261230.csv --hard-count 1 --random-count 23 --seed 20261230 --width 64 --depth 8 --seeds 256 --anchors 512 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 4`.
 
 Reproduce the latest pass from the 259,802 authorial CSV with `python scripts/run_shared_product_pilot.py --baseline artifacts/authorial-shared-product-residual512-all-pilot.csv --output artifacts/authorial-shared-product-residual1024-all-pilot.csv --limit 671 --workers 6 --milp-time-limit 2 --residual-limit 1024`. The runner ranks route-eligible puzzles deterministically by route count, then baseline length and ID. Intermediate artifacts are ignored by Git. Earlier experiments in this document record the 261,383 checkpoint and its reproduction.
 

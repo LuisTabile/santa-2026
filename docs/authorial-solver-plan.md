@@ -47,6 +47,7 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 - A full MILP graph-union sweep reduced the validated authorial candidate from 235,657 to 235,510 instructions, saving 147.
 - A new shared target-difference operator reduced it by 10 more instructions across seven puzzles, reaching 235,500. The complete candidate passed validation across all 1,000 puzzles.
 - Three native-beam follow-ups saved 7, 8, and 1 instructions, reaching **235,484**; full replay validation passed all 1,000 puzzles. Their artifact suffixes (`seed20261215`, `seed20261216`, and `seed20261224`) are random-search seeds, not execution dates; these runs are recorded here under their December 15 execution/commit date.
+- Shared-DAG cone cost accounting and nine high-budget native-beam batches saved another 443 instructions, reaching **235,041**. The final candidate replayed all 1,000 puzzles successfully. Seeds `20261235`–`20261243` are deterministic search seeds, not dates.
 - Ten-second MILP, residual-32 route, input-profile, short multi-order, random schedule, and positional-radix fallback ablations found no gains on the scored samples. A wider random native sample and an oversized anchor search exceeded their practical CPU budgets and were stopped without accepting candidates.
 - The complete test suite passed 118 tests. See the experiment sections below for configurations and reproduction commands.
 
@@ -87,6 +88,50 @@ python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-freshco
 ### Follow-up beam ablations
 
 Two rounds of four hard and four seeded-random puzzles saved 15 instructions at 235,485. A descending-order beam-4 follow-up on three winners and one hard control saved one more instruction on `scored_0911`, taking the complete validated candidate to **235,484**. A dependency-aware greedy target order, six order/beam combinations, and a restricted independent-target profile produced no additional gains. A larger random run and a high-budget winner retry were stopped after individual solver processes consumed their CPU budget without completing; their partial results did not alter the retained candidate. Only locally generated programs were used.
+
+## Evaluated experiment: shared-DAG cost and high-budget beam continuation
+
+The reverse-path cost estimator previously summed marginal costs for each
+anchor expression independently. That can charge the same inactive global
+ancestor more than once when two anchors share a producer. The catalog now
+wires global producer dependencies after all DAG nodes have been loaded,
+including valid forward node-ID references. Path ranking traverses the union
+of anchor, residue, and terminal expression cones, charging each inactive
+global or local expression once; already-active global nodes remain free.
+Unit coverage checks shared-ancestor deduplication and late dependency wiring.
+
+The batches used width 256, depth 8, 256 seeds, 512 anchors, one million
+expansions, candidate slack 3, candidate limit 16, ascending target order,
+puzzle beam 8, parent-diverse retention, and a 60-second per-puzzle timeout.
+Seed `20261235` selected four hard puzzles and four random puzzles. Seeds
+`20261236`–`20261239` used four hard and four random puzzles; seeds
+`20261240`–`20261243` used one hard and seven random puzzles.
+
+| Seed | Candidate instructions | Saved | Notable strict improvements |
+|---:|---:|---:|---|
+| 20261235 | 235,484 → 235,351 | 133 | `scored_0545` 181→138; `scored_0758` 179→128; `scored_0894` 179→140 |
+| 20261236 | 235,351 → 235,333 | 18 | `scored_0395` 123→105 |
+| 20261237 | 235,333 → 235,248 | 85 | `scored_0782` 269→186; `scored_0367` 145→143 |
+| 20261238 | 235,248 → 235,223 | 25 | `scored_0517` 279→255; `scored_0525` 139→138 |
+| 20261239 | 235,223 → 235,222 | 1 | `scored_0787` 127→126 |
+| 20261240 | 235,222 → 235,217 | 5 | `scored_0718` 163→160; `scored_0337` 145→143 |
+| 20261241 | 235,217 → 235,183 | 34 | `scored_0099` 275→242; `scored_0943` 106→105 |
+| 20261242 | 235,183 → 235,103 | 80 | `scored_0273` 323→287; `scored_0587` 232→188 |
+| 20261243 | 235,103 → **235,041** | 62 | Five puzzles improved, including `scored_0618` 160→123 and `scored_0256` 122→105 |
+
+The final 1,000-row candidate passed independent exact replay at **235,041**
+instructions, 110,199 above the 124,842 reference. The full Python test suite
+passed 118 tests, and all four native Rust tests passed. The objective remains
+open. CSV artifacts remain local under ignored `artifacts/` and are not
+committed.
+
+Reproduce each batch by using the preceding validated candidate as `--baseline`
+and changing the output path, hard offset, random count, and seed. For example:
+
+```powershell
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-beam-cost-cone-seed20261242.csv --output artifacts/authorial-native-beam-cost-cone-seed20261243.csv --seed 20261243 --hard-count 1 --hard-offset 36 --random-count 7 --width 256 --depth 8 --seeds 256 --anchors 512 --lift-anchors 0 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 8 --parent-diverse-beam --puzzle-timeout 60
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-cost-cone-seed20261243.csv
+```
 
 Reproduce the final one-instruction improvement with:
 

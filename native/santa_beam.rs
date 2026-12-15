@@ -295,6 +295,22 @@ impl ExpressionCatalog {
         expression_id
     }
 
+    fn wire_global_dependencies(&mut self, dag: &ValueDag) {
+        for expression_id in 0..self.expressions.len() {
+            let Some(node_id) = self.expressions[expression_id].global_node else {
+                continue;
+            };
+            let left = dag.nodes[node_id]
+                .left
+                .map(|dependency| self.by_value[&dag.nodes[dependency].value]);
+            let right = dag.nodes[node_id]
+                .right
+                .map(|dependency| self.by_value[&dag.nodes[dependency].value]);
+            self.expressions[expression_id].left = left;
+            self.expressions[expression_id].right = right;
+        }
+    }
+
     fn add_combination(
         &mut self,
         operator: Operator,
@@ -520,6 +536,7 @@ fn build_catalog(
             catalog.add_global(dag, node_id, global_costs[node_id]);
         }
     }
+    catalog.wire_global_dependencies(dag);
 
     let mut forced = Vec::new();
     forced.extend(starts.iter().copied());
@@ -905,23 +922,40 @@ fn estimated_path_cost(
     terminal_expression: Option<usize>,
     catalog: &ExpressionCatalog,
 ) -> u16 {
-    let mut expression_ids = HashSet::new();
+    let mut expression_ids = Vec::new();
     let mut instruction_count = 0_u16;
     for step in path {
-        expression_ids.insert(step.anchor_expression);
+        expression_ids.push(step.anchor_expression);
         if let Some(residue) = step.residue_expression {
-            expression_ids.insert(residue);
+            expression_ids.push(residue);
             instruction_count = instruction_count.saturating_add(2);
         } else {
             instruction_count = instruction_count.saturating_add(1);
         }
     }
     if let Some(terminal) = terminal_expression {
-        expression_ids.insert(terminal);
+        expression_ids.push(terminal);
     }
-    expression_ids.into_iter().fold(instruction_count, |cost, expression_id| {
-        cost.saturating_add(catalog.expressions[expression_id].cost)
-    })
+    instruction_count.saturating_add(expression_cone_cost(catalog, &expression_ids))
+}
+
+fn expression_cone_cost(catalog: &ExpressionCatalog, roots: &[usize]) -> u16 {
+    let mut seen = HashSet::new();
+    let mut pending = roots.to_vec();
+    let mut cost = 0_u16;
+    while let Some(expression_id) = pending.pop() {
+        if !seen.insert(expression_id) {
+            continue;
+        }
+        let expression = &catalog.expressions[expression_id];
+        if expression.global_node.is_some() && expression.cost == 0 {
+            continue;
+        }
+        cost = cost.saturating_add(1);
+        pending.extend(expression.left);
+        pending.extend(expression.right);
+    }
+    cost
 }
 
 fn estimated_radix_cost(mut value: i64) -> u16 {
@@ -1626,5 +1660,102 @@ mod tests {
         };
 
         assert!(solver.compile().is_none());
+    }
+
+    #[test]
+    fn reverse_path_cost_counts_shared_global_ancestors_once() {
+        let catalog = ExpressionCatalog {
+            expressions: vec![
+                LocalExpression {
+                    value: 1,
+                    cost: 0,
+                    global_node: Some(0),
+                    operator: None,
+                    left: None,
+                    right: None,
+                },
+                LocalExpression {
+                    value: 2,
+                    cost: 0,
+                    global_node: Some(1),
+                    operator: None,
+                    left: None,
+                    right: None,
+                },
+                LocalExpression {
+                    value: 3,
+                    cost: 1,
+                    global_node: Some(2),
+                    operator: None,
+                    left: Some(0),
+                    right: Some(1),
+                },
+                LocalExpression {
+                    value: 4,
+                    cost: 2,
+                    global_node: Some(3),
+                    operator: None,
+                    left: Some(2),
+                    right: Some(0),
+                },
+                LocalExpression {
+                    value: 5,
+                    cost: 2,
+                    global_node: Some(4),
+                    operator: None,
+                    left: Some(2),
+                    right: Some(1),
+                },
+            ],
+            by_value: HashMap::new(),
+        };
+        let path = [
+            ReverseStep {
+                current_value: 10,
+                previous_value: 7,
+                anchor_expression: 3,
+                residue_expression: None,
+                operator: Operator::Add,
+                anchor_is_left: false,
+            },
+            ReverseStep {
+                current_value: 7,
+                previous_value: 2,
+                anchor_expression: 4,
+                residue_expression: None,
+                operator: Operator::Add,
+                anchor_is_left: false,
+            },
+        ];
+
+        assert_eq!(estimated_path_cost(&path, None, &catalog), 5);
+    }
+
+    #[test]
+    fn catalog_wires_dependencies_after_all_global_values_are_loaded() {
+        let mut dag = ValueDag::default();
+        let two = dag.add_start(2);
+        let three = dag.add_start(3);
+        let one = dag.add_start(1);
+        let five = dag
+            .add_operation(Operator::Add, two, three, 100)
+            .expect("five is within the test limit");
+        let four = dag
+            .add_operation(Operator::Add, two, two, 100)
+            .expect("four is within the test limit");
+        assert_eq!(five, 3);
+        assert_eq!(four, 4);
+        dag.update_inactive_recipe(Operator::Add, four, one, 5, 100, &HashSet::new())
+            .expect("the replacement producer remains acyclic");
+
+        let mut catalog = ExpressionCatalog::default();
+        for node_id in 0..dag.nodes.len() {
+            catalog.add_global(&dag, node_id, dag.marginal_cost(node_id, &HashSet::new()));
+        }
+        catalog.wire_global_dependencies(&dag);
+
+        let five_expression = catalog.by_value[&5];
+        assert_eq!(catalog.expressions[five_expression].left, Some(catalog.by_value[&4]));
+        assert_eq!(catalog.expressions[five_expression].right, Some(catalog.by_value[&1]));
     }
 }

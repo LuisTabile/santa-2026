@@ -101,6 +101,20 @@ class NativeBeamTests(unittest.TestCase):
             result = simulate(puzzle, programs[puzzle.puzzle_id])
             self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
 
+    def test_parent_diverse_beam_preserves_exact_target_coverage(self) -> None:
+        puzzles = [
+            Puzzle("diverse_addition", (3,), (1, 2, 5, 8), 100),
+            Puzzle("diverse_shared", (3,), (6, 12, 24, 48), 100),
+        ]
+        programs = self.solve(
+            puzzles,
+            puzzle_beam=4,
+            parent_diverse=True,
+        )
+        for puzzle in puzzles:
+            result = simulate(puzzle, programs[puzzle.puzzle_id])
+            self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
+
     def random_puzzle(self, rng: random.Random, index: int) -> Puzzle:
         """Create targets from legal arithmetic over a deterministic seed set."""
         starts = tuple(rng.randint(2, 16) for _ in range(rng.randint(1, 4)))
@@ -126,6 +140,7 @@ class NativeBeamTests(unittest.TestCase):
         puzzles: list[Puzzle],
         *,
         puzzle_beam: int = 1,
+        parent_diverse: bool = False,
     ) -> dict[str, list[Instruction]]:
         """Run the solver with conservative limits and parse every response."""
         lines = []
@@ -140,16 +155,19 @@ class NativeBeamTests(unittest.TestCase):
                 *(str(value) for value in puzzle.targets),
             ]
             lines.append(" ".join(fields))
+        command = [
+            str(self.executable),
+            "--width", "12",
+            "--depth", "5",
+            "--seeds", "24",
+            "--anchors", "32",
+            "--expansions", "20000",
+            "--puzzle-beam", str(puzzle_beam),
+        ]
+        if parent_diverse:
+            command.extend(["--parent-diverse-beam", "1"])
         result = subprocess.run(
-            [
-                str(self.executable),
-                "--width", "12",
-                "--depth", "5",
-                "--seeds", "24",
-                "--anchors", "32",
-                "--expansions", "20000",
-                "--puzzle-beam", str(puzzle_beam),
-            ],
+            command,
             input="\n".join(lines) + "\n",
             capture_output=True,
             text=True,

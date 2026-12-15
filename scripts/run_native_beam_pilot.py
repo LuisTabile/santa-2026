@@ -102,9 +102,21 @@ def parse_native_output(output: str) -> dict[str, list[Instruction]]:
     return programs
 
 
-def select_sample(puzzles, baseline, *, seed: int, hard_count: int, random_count: int):
+def select_sample(
+    puzzles,
+    baseline,
+    *,
+    seed: int,
+    hard_count: int,
+    hard_offset: int = 0,
+    random_count: int,
+):
     """Select the highest-cost puzzles plus a fixed random scored sample."""
-    hard = sorted(puzzles, key=lambda item: len(baseline[item.puzzle_id]), reverse=True)[:hard_count]
+    hard = sorted(
+        puzzles,
+        key=lambda item: len(baseline[item.puzzle_id]),
+        reverse=True,
+    )[hard_offset : hard_offset + hard_count]
     hard_ids = {puzzle.puzzle_id for puzzle in hard}
     remaining = [puzzle for puzzle in puzzles if puzzle.puzzle_id not in hard_ids]
     random.Random(seed).shuffle(remaining)
@@ -126,6 +138,7 @@ def run_pilot(args: argparse.Namespace) -> None:
         baseline,
         seed=args.seed,
         hard_count=args.hard_count,
+        hard_offset=args.hard_offset,
         random_count=args.random_count,
     )
     compile_solver()
@@ -139,6 +152,8 @@ def run_pilot(args: argparse.Namespace) -> None:
         "--candidate-slack", str(args.candidate_slack),
         "--candidate-limit", str(args.candidate_limit),
     ]
+    if args.parent_diverse_beam:
+        command.extend(["--parent-diverse-beam", "1"])
     elapsed = 0.0
     selected = dict(baseline)
     selected_order = {puzzle.puzzle_id: "baseline" for puzzle in sample}
@@ -208,7 +223,9 @@ def run_pilot(args: argparse.Namespace) -> None:
         f"delta={candidate_score - baseline_score} "
         f"wins={sum(selected_order[p.puzzle_id] != 'baseline' for p in sample)} "
         f"sample={len(sample)} orders={','.join(args.target_orders)} "
-        f"beams={','.join(map(str, args.puzzle_beams))} seconds={elapsed:.2f}",
+        f"hard_offset={args.hard_offset} "
+        f"beams={','.join(map(str, args.puzzle_beams))} "
+        f"parent_diverse={args.parent_diverse_beam} seconds={elapsed:.2f}",
         flush=True,
     )
 
@@ -220,6 +237,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", type=Path, help="Output CSV for the full authorial candidate")
     parser.add_argument("--seed", type=int, default=20261213)
     parser.add_argument("--hard-count", type=int, default=10)
+    parser.add_argument("--hard-offset", type=int, default=0)
     parser.add_argument("--random-count", type=int, default=10)
     parser.add_argument("--width", type=int, default=32)
     parser.add_argument("--depth", type=int, default=5)
@@ -240,11 +258,16 @@ def parse_args() -> argparse.Namespace:
         default=(1,),
         help="Comma-separated partial-puzzle beam widths to compare",
     )
+    parser.add_argument(
+        "--parent-diverse-beam",
+        action="store_true",
+        help="Retain one best child from each parent beam state before global fill",
+    )
     args = parser.parse_args()
     if min(args.hard_count, args.width, args.depth, args.seeds, args.anchors, args.expansions) < 1:
         parser.error("all search limits and the hard sample size must be positive")
-    if args.random_count < 0:
-        parser.error("the random sample size cannot be negative")
+    if args.hard_offset < 0 or args.random_count < 0:
+        parser.error("hard offset and random sample size cannot be negative")
     supported_orders = {"ascending", "descending", "balanced-radix-cost"}
     valid_orders = all(
         order in supported_orders

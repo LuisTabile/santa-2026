@@ -131,6 +131,80 @@ instructions of the best, clones the current puzzle DAG, and chooses the path
 with the shortest compiled register program. An ablation with slack four and
 sixteen alternatives scored 263,126, worse than the two-instruction slack.
 
+## Parent-diverse puzzle beam
+
+During each target expansion, one retained partial puzzle DAG can produce many
+near-best target recipes. The current global rank-and-truncate step can spend
+the entire puzzle beam on children of one parent, removing other lineages before
+they have a chance to construct later shared values. The proposed optional
+policy first retains the best child from each distinct parent state, in global
+rank order, then fills any remaining slots with the next globally ranked
+children. The existing policy remains the default so the comparison is
+matched and reversible.
+
+The implementation adds an opt-in `--parent-diverse-beam 1` policy. A native
+unit test checks that the retained beam contains the best child from each
+parent before filling remaining slots in global rank order. Existing behavior
+remains the default. Python exposes the matching `--parent-diverse-beam` flag.
+
+The matched four-puzzle low-budget ablation found no strict wins with either
+policy. On the same eight-puzzle sample and high-budget settings, default and
+parent-diverse policies selected the same two improvements and the same
+237,168 full-candidate total; the parent-diverse run took 256.39 seconds versus
+380.24 seconds for the default run. This single matched comparison was not
+enough to change the default, but it justified using the opt-in policy for a
+fresh multi-seed search.
+
+Starting from the fully validated 237,191 authorial candidate, 23 sequential
+native runs used beam width 256, depth 8, 256 seeds, 512 anchors, one million
+expansions, candidate slack 3, candidate limit 16, ascending target order, and
+puzzle beam 8. The first run used seed 20261292; the remaining runs enabled
+parent diversity. Each run selected one hard puzzle at the documented rank
+offset plus seven seeded-random puzzles, replayed all candidates, and retained
+only strict improvements. The 23 runs evaluated 184 cases, improved 53
+programs, and saved 1,408 instructions in 10,567.18 native-search seconds. The
+final CSV validated all 1,000 programs at **235,783**, still 110,941 above the
+124,842 objective.
+
+The reproducible PowerShell loop below chains the same seeds, rank offsets,
+and search settings. The initial authorial input CSV and Kaggle puzzle data
+must be present locally under `artifacts/` and `data/`.
+
+```powershell
+$baseline = "artifacts/authorial-graph-union-expanded-full-20261287.csv"
+foreach ($seed in 20261292..20261314) {
+  $offset = [Math]::Max(0, $seed - 20261294)
+  if ($seed -eq 20261292) {
+    $output = "artifacts/authorial-native-beam-width256-seed$seed.csv"
+  } else {
+    $output = "artifacts/authorial-native-beam-parent-diverse-width256-seed$seed.csv"
+  }
+  $arguments = @(
+    "scripts/run_native_beam_pilot.py",
+    "--baseline", $baseline,
+    "--output", $output,
+    "--seed", $seed,
+    "--hard-count", "1",
+    "--hard-offset", $offset,
+    "--random-count", "7",
+    "--width", "256",
+    "--depth", "8",
+    "--seeds", "256",
+    "--anchors", "512",
+    "--expansions", "1000000",
+    "--candidate-slack", "3",
+    "--candidate-limit", "16",
+    "--target-orders", "ascending",
+    "--puzzle-beams", "8"
+  )
+  if ($seed -gt 20261292) { $arguments += "--parent-diverse-beam" }
+  python @arguments
+  if ($LASTEXITCODE -ne 0) { throw "Native pilot failed for seed $seed" }
+  $baseline = $output
+}
+python -m santa_elf validate data/puzzles.csv $baseline
+```
+
 The new puzzle-level beam keeps several partial DAGs after each target. States
 are ranked by their current compiled instruction count plus an estimate of
 remaining target work; the estimate credits values already available that can

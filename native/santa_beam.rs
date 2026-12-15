@@ -408,7 +408,46 @@ struct SearchConfig {
     candidate_slack: u16,
     candidate_limit: usize,
     puzzle_beam_width: usize,
+    parent_diverse_beam: bool,
     trace: bool,
+}
+
+type RankedPuzzleState<T> = ((u64, usize, Vec<i64>), usize, T);
+
+fn retain_parent_diverse<T>(
+    mut ranked_states: Vec<RankedPuzzleState<T>>,
+    beam_width: usize,
+) -> Vec<RankedPuzzleState<T>> {
+    ranked_states.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut selected = vec![false; ranked_states.len()];
+    let mut seen_parents = HashSet::new();
+    let mut selected_count = 0;
+
+    for (index, (_, parent_index, _)) in ranked_states.iter().enumerate() {
+        if selected_count >= beam_width {
+            break;
+        }
+        if seen_parents.insert(*parent_index) {
+            selected[index] = true;
+            selected_count += 1;
+        }
+    }
+
+    for is_selected in &mut selected {
+        if selected_count >= beam_width {
+            break;
+        }
+        if !*is_selected {
+            *is_selected = true;
+            selected_count += 1;
+        }
+    }
+
+    ranked_states
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, candidate)| selected[index].then_some(candidate))
+        .collect()
 }
 
 fn anchor_rank(target: i64, expression: &LocalExpression) -> (u32, u32, u16, u32, i64) {
@@ -929,17 +968,17 @@ impl PuzzleSolver {
 
         for (target_index, &target) in self.targets.iter().enumerate() {
             let remaining_targets = &self.targets[target_index + 1..];
-            let mut ranked_states = Vec::new();
+            let mut ranked_states: Vec<RankedPuzzleState<PuzzleSolver>> = Vec::new();
             let input_states = states.len();
             let mut paths_found = 0_usize;
             let mut compile_rejections = 0_usize;
             let mut binary_fallbacks = 0_usize;
-            for mut state in states {
+            for (parent_index, mut state) in states.into_iter().enumerate() {
                 if let Some(&existing) = state.dag.by_value.get(&target) {
                     state.dag.activate_cone(existing, &mut state.active);
                     state.target_nodes.push(existing);
                     if let Some(rank) = state.state_priority(remaining_targets) {
-                        ranked_states.push((rank, state));
+                        ranked_states.push((rank, parent_index, state));
                     }
                     continue;
                 }
@@ -963,7 +1002,7 @@ impl PuzzleSolver {
                     trial.dag.activate_cone(root, &mut trial.active);
                     trial.target_nodes.push(root);
                     if let Some(rank) = trial.state_priority(remaining_targets) {
-                        ranked_states.push((rank, trial));
+                        ranked_states.push((rank, parent_index, trial));
                         added_candidate = true;
                     } else {
                         compile_rejections += 1;
@@ -980,17 +1019,22 @@ impl PuzzleSolver {
                     trial.dag.activate_cone(root, &mut trial.active);
                     trial.target_nodes.push(root);
                     if let Some(rank) = trial.state_priority(remaining_targets) {
-                        ranked_states.push((rank, trial));
+                        ranked_states.push((rank, parent_index, trial));
                     }
                 }
             }
             let candidates_before_pruning = ranked_states.len();
-            ranked_states.sort_by(|left, right| left.0.cmp(&right.0));
-            ranked_states.truncate(self.config.puzzle_beam_width.max(1));
+            let beam_width = self.config.puzzle_beam_width.max(1);
+            if self.config.parent_diverse_beam {
+                ranked_states = retain_parent_diverse(ranked_states, beam_width);
+            } else {
+                ranked_states.sort_by(|left, right| left.0.cmp(&right.0));
+                ranked_states.truncate(beam_width);
+            }
             if self.config.trace {
                 let retained = ranked_states
                     .iter()
-                    .map(|(rank, _)| format!("{}:{}:{}", rank.0, rank.1, rank.2.len()))
+                    .map(|(rank, _, _)| format!("{}:{}:{}", rank.0, rank.1, rank.2.len()))
                     .collect::<Vec<_>>()
                     .join(";");
                 eprintln!(
@@ -1008,7 +1052,10 @@ impl PuzzleSolver {
                     retained,
                 );
             }
-            states = ranked_states.into_iter().map(|(_, state)| state).collect();
+            states = ranked_states
+                .into_iter()
+                .map(|(_, _, state)| state)
+                .collect();
             if states.is_empty() {
                 break;
             }
@@ -1279,6 +1326,7 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
         candidate_slack: 2,
         candidate_limit: 8,
         puzzle_beam_width: 1,
+        parent_diverse_beam: false,
         trace: false,
     };
     let mut index = 1;
@@ -1298,6 +1346,7 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
             "--candidate-slack" => config.candidate_slack = value.min(u16::MAX as usize) as u16,
             "--candidate-limit" => config.candidate_limit = value.max(1),
             "--puzzle-beam" => config.puzzle_beam_width = value.max(1),
+            "--parent-diverse-beam" => config.parent_diverse_beam = value != 0,
             "--trace" => config.trace = value != 0,
             option => return Err(format!("unknown option {option}")),
         }
@@ -1401,6 +1450,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn parent_diverse_beam_keeps_best_child_per_parent_before_global_fill() {
+        let ranked = vec![
+            ((1, 10, vec![1]), 0, "parent-zero-best"),
+            ((2, 10, vec![2]), 0, "parent-zero-second"),
+            ((3, 10, vec![3]), 1, "parent-one-best"),
+            ((4, 10, vec![4]), 1, "parent-one-second"),
+            ((5, 10, vec![5]), 2, "parent-two-best"),
+        ];
+
+        let selected = retain_parent_diverse(ranked, 4);
+        let labels: Vec<&str> = selected
+            .iter()
+            .map(|(_, _, label)| *label)
+            .collect();
+
+        assert_eq!(
+            labels,
+            vec![
+                "parent-zero-best",
+                "parent-zero-second",
+                "parent-one-best",
+                "parent-two-best",
+            ]
+        );
+    }
+
+    #[test]
     fn compiler_rejects_a_dag_with_more_than_48_live_values() {
         let limit = 1_000;
         let mut dag = ValueDag::default();
@@ -1445,6 +1521,7 @@ mod tests {
                 candidate_slack: 2,
                 candidate_limit: 8,
                 puzzle_beam_width: 1,
+                parent_diverse_beam: false,
                 trace: false,
             },
         };

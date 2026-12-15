@@ -15,6 +15,7 @@ Each puzzle is a bounded straight-line program problem with 48 mutable registers
 - Addition-chain literature supports binary/window constructions as cheap upper bounds and branch-and-bound or bounded search for short chains. See [Efficient Generation of Minimal Length Addition Chains](https://epubs.siam.org/doi/abs/10.1137/S0097539795295663) and [An Efficient Multicore Algorithm for Minimal Length Addition Chains](https://www.mdpi.com/2073-431X/8/1/23). The competition is harder than a classical addition-chain problem because it has multiple starts, four arithmetic operations, bounded intermediate values, register reuse, and a set of targets.
 - Recent competition writeups describe value-set exploration, local cone rebuilds, portfolio unions, and solver-driven recombination. This project will implement its own search and synthesis pipeline rather than copy public programs or submit a merged portfolio.
 - Recent public Kaggle experiments also report gains from backward frontier search and dictionaries of short expressions. These motivate bounded reverse search and reusable small constants here; this repository does not import their program rows or implementation code. See the [backward frontier rewrite notebook](https://www.kaggle.com/code/avazaku/elf-calc-backward-frontier-rewrite) and the [wider dictionary notebook](https://www.kaggle.com/code/konbu17/santa-2026-wider-dictionary-portfolio-163k).
+- A public collaboration report describes local CPU search around groups of existing values and acyclic graph selection with shared helpers. This motivated testing parent-lineage diversity in the local puzzle beam; only the high-level search idea was consulted, not its code or puzzle programs. See the [solver experiment notes](https://github.com/Hansen0223/Santa_2026/blob/main/collaboration/methods.md).
 
 ## Evaluated experiment: expanded authorial graph recombination
 
@@ -41,6 +42,27 @@ python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/autho
   --alternate artifacts/authorial-synthesis-native-beam-order-sweep.csv
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-expanded-full-20261287.csv
 ```
+
+## Evaluated experiment: parent-diverse native beam continuation
+
+The native puzzle beam can generate many near-best target recipes from one
+partial DAG. Its new opt-in parent-diverse policy retains the best child from
+each input state before filling the remaining beam slots by global rank. A
+native unit test covers this selection rule. Existing behavior remains the
+default.
+
+A matched high-budget run on eight scored puzzles selected the same two wins
+and same 237,168 full-candidate total as the default policy, while taking
+256.39 seconds compared with 380.24 seconds; the default remains unchanged
+because this was one matched runtime sample. The opt-in policy was then used
+in 22 fresh native batches (the first of 23 total batches used the default).
+With hard-rank offsets and seeded random cases, the chain evaluated 184 puzzle
+cases, shortened 53 programs, and saved 1,408 instructions from the fully
+validated 237,191 candidate. The resulting 1,000-program CSV validates at
+**235,783**, still 110,941 above 124,842. Across the 23 batches, native search
+took 10,567.18 seconds. The rank offset prevents each batch from spending its
+hard slot on the same longest puzzle. Full configuration and a reproducible
+chaining command are in the [native search design](native-beam-search-design.md).
 
 ## Evaluated experiment: shared scaled differences
 

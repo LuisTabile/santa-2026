@@ -4,7 +4,7 @@ import unittest
 
 from santa_elf.models import Puzzle
 from scripts.run_checkpointed_native_pilot import select_checkpointed_sample
-from scripts.run_native_beam_pilot import encode_puzzle
+from scripts.run_native_beam_pilot import encode_puzzle, select_sample
 
 
 class NativePilotEncodingTests(unittest.TestCase):
@@ -66,6 +66,34 @@ class CheckpointedSampleTests(unittest.TestCase):
         selected_ids = [puzzle.puzzle_id for puzzle in first]
 
         self.assertEqual(selected_ids, [puzzle.puzzle_id for puzzle in second])
+        self.assertEqual(len(selected_ids), len(set(selected_ids)))
+
+
+class NativeSampleTests(unittest.TestCase):
+    """Ensure native pilots can advance through cost-ranked cases safely."""
+
+    def setUp(self) -> None:
+        self.puzzles = tuple(
+            Puzzle(f"native_{index}", (2, 3), (5, 7), 100)
+            for index in range(8)
+        )
+        self.baseline = {
+            puzzle.puzzle_id: [None] * (100 - index)
+            for index, puzzle in enumerate(self.puzzles)
+        }
+
+    def test_hard_offset_selects_ranked_slice_and_random_cases_are_disjoint(self) -> None:
+        selected = select_sample(
+            self.puzzles,
+            self.baseline,
+            seed=1771,
+            hard_count=2,
+            hard_offset=3,
+            random_count=4,
+        )
+        selected_ids = [puzzle.puzzle_id for puzzle in selected]
+
+        self.assertEqual(selected_ids[:2], ["native_3", "native_4"])
         self.assertEqual(len(selected_ids), len(set(selected_ids)))
 
 

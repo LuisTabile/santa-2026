@@ -52,6 +52,18 @@ shows that isolated multi-target rewrites and repeated native pilots are not
 enough to meet the authorial objective; a stronger shared-graph search is
 needed.
 
+A higher-budget follow-up tested residual limit 32, scale limit 2,048, and eight
+routes per target on one highest-cost plus 23 seeded-random puzzles. It examined
+953 retained routes and shortened two programs by one instruction each in
+117.01 seconds, taking the full validated candidate from 242,212 to **242,210**.
+Since the added budget produced only two more instructions on this sample, it
+was not expanded to all 1,000 puzzles. Reproduce it with:
+
+```powershell
+python scripts/run_scaled_difference_pilot.py --baseline artifacts/authorial-scaled-difference-full-seed20261274.csv --output artifacts/authorial-scaled-difference-wide-seed20261275.csv --hard-count 1 --random-count 23 --seed 20261275 --residual-limit 32 --scale-limit 2048 --routes-per-target 8
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-scaled-difference-wide-seed20261275.csv
+```
+
 ## Evaluated experiment: shared approximate-product routes
 
 A public progress report noted recurring target structure around shared square and product values. That observation motivated a new input-only search operator; no public implementation or candidate rows were used. See [Hansen0223's progress notes](https://github.com/Hansen0223/Santa_2026/blob/main/PROGRESS.md). The local miner proposes approximate square-root hubs, quotient-derived partners, and target identities of the form `k * a * b + r`, with a bounded signed residual `r`. It builds any missing hub, multiplier, and residual using the repository's binary constructor, adds the new products to a locally generated value DAG, and chooses producers with the existing MILP optimizer plus deterministic greedy fallback. Every selected program is replayed and accepted only when strictly shorter than its incumbent.

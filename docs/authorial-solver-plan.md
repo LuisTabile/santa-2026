@@ -17,6 +17,38 @@ Each puzzle is a bounded straight-line program problem with 48 mutable registers
 - Recent public Kaggle experiments also report gains from backward frontier search and dictionaries of short expressions. These motivate bounded reverse search and reusable small constants here; this repository does not import their program rows or implementation code. See the [backward frontier rewrite notebook](https://www.kaggle.com/code/avazaku/elf-calc-backward-frontier-rewrite) and the [wider dictionary notebook](https://www.kaggle.com/code/konbu17/santa-2026-wider-dictionary-portfolio-163k).
 - A public collaboration report describes local CPU search around groups of existing values and acyclic graph selection with shared helpers. This motivated testing parent-lineage diversity in the local puzzle beam; only the high-level search idea was consulted, not its code or puzzle programs. See the [solver experiment notes](https://github.com/Hansen0223/Santa_2026/blob/main/collaboration/methods.md).
 
+## Evaluated experiment: full MILP graph-union sweep
+
+The preceding 235,657-instruction local candidate was refined by running the
+graph-union MILP selector on all 1,000 puzzles. Each puzzle used a one-second
+MILP time limit, eight locally generated authorial alternate CSVs, bounded
+two-step and internal rewrites, and the prior authorial program as fallback.
+The sweep saved 147 instructions and produced **235,510** total in 2,887.48
+seconds. Independent CLI validation replayed all 1,000 programs and confirmed
+the same total. The gap to 124,842 is **110,668**; the objective remains open.
+
+A follow-up raised the per-puzzle MILP limit to ten seconds on 12 highest-cost
+and 12 seeded-random puzzles. It found no strict improvements in 160.70 seconds,
+so a higher solver time limit alone is not supported as the next full-sweep
+direction. See the public [solver methods report](https://github.com/Hansen0223/Santa_2026/blob/main/collaboration/methods.md)
+for broader high-level work on shared multi-target search; this project uses
+that research only to guide independently written experiments.
+
+Reproduce the run with the locally generated files under ignored `artifacts/`:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-union-milp-current-seed20261327.csv --output artifacts/authorial-graph-union-milp-full-seed20261328.csv --seed 20261328 --hard-count 1 --random-count 999 --workers 8 --strategy milp --milp-time-limit 1 --two-step --internal-rewrites --internal-anchor-limit 128 --internal-producer-limit 8 --two-step-anchor-limit 128 --producer-search-limit 4 `
+  --alternate artifacts/authorial-synthesis-candidate-graph-expanded-pilot.csv `
+  --alternate artifacts/authorial-synthesis-candidate-graph-multi-pilot.csv `
+  --alternate artifacts/authorial-synthesis-candidate-graph-refined-pilot.csv `
+  --alternate artifacts/authorial-synthesis-candidate-graph-union-pilot.csv `
+  --alternate artifacts/authorial-synthesis-milp-diverse-full.csv `
+  --alternate artifacts/authorial-synthesis-milp-expanded-sources-full.csv `
+  --alternate artifacts/authorial-synthesis-milp-extra-sources-pilot.csv `
+  --alternate artifacts/authorial-synthesis-milp-longer-full.csv
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-milp-full-seed20261328.csv
+```
+
 ## Evaluated experiment: expanded authorial graph recombination
 
 The initial full graph-union pass combined 33 locally generated value DAGs and reduced the validated candidate from 241,782 to 237,436 instructions. A follow-up added 15 distinct locally generated artifacts from recent native-beam and MILP synthesis experiments. The source graphs were validated before use; the recombiner builds a new value DAG per puzzle, applies bounded target/helper rewrites, and compiles a fresh legal program. It does not copy rows from public solutions. Greedy graph selection with two-step and internal rewrites saved a further 245 instructions, producing **237,191** total. Independent CLI validation passed all 1,000 programs. The remaining gap to 124,842 is **112,349**, so the objective remains open.
@@ -70,7 +102,8 @@ source orderings were tried for each of four hardest and four seeded-random
 puzzles with eight diverse local source graphs, two-step rewrites, and internal
 producer rewrites. It found no shorter program in 205.58 seconds. This
 suggests producer order and small retained-anchor groups do not explain the
-remaining gap on these cases. The measured objective remains 235,658.
+remaining gap on these cases. Before the MILP full sweep, the measured
+objective was 235,658.
 
 The full pass took 4,446.86 seconds. Reproduce it from the earlier 237,436 candidate with the following command; all `--alternate` files are ignored, local authorial synthesis outputs:
 

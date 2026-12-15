@@ -64,6 +64,32 @@ python scripts/run_scaled_difference_pilot.py --baseline artifacts/authorial-sca
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-scaled-difference-wide-seed20261275.csv
 ```
 
+## Evaluated experiment: checkpointed native search
+
+The previous runner captured an entire 24-puzzle native batch before writing
+its output, so one pathological puzzle could hide all progress. A new runner
+isolates each puzzle in its own native process, applies a per-puzzle timeout,
+replays every completed candidate, and writes a full baseline-preserving CSV
+checkpoint after each case. This changes experiment recoverability without
+changing the synthesis method or using public program rows.
+
+Using width 32, depth 6, 192 seeds, 384 anchors, 250,000 expansions, and a
+120-second per-puzzle limit, a fixed sample of the highest-cost puzzle plus 23
+seeded random puzzles completed in 608.10 seconds with no timeouts. Two
+programs improved (`scored_0519`: 128 to 113; `scored_0753`: 135 to 122),
+saving 28 instructions. The full 1,000-program artifact independently
+validated at **242,182**, 117,340 above the 124,842 reference. The target
+remains unmet. Reproduce the pass with:
+
+```powershell
+python scripts/run_checkpointed_native_pilot.py --baseline artifacts/authorial-scaled-difference-wide-seed20261275.csv --output artifacts/authorial-native-beam-checkpointed-seed20261277.csv --seed 20261277 --hard-count 1 --random-count 23 --width 32 --depth 6 --seeds 192 --anchors 384 --expansions 250000 --candidate-slack 3 --candidate-limit 16 --puzzle-beam 4 --timeout 120
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-checkpointed-seed20261277.csv
+```
+
+The runner's checkpoints preserve the incumbent for puzzles that time out or
+do not improve. A timeout is recorded per puzzle and does not discard prior
+completed work.
+
 ## Evaluated experiment: shared approximate-product routes
 
 A public progress report noted recurring target structure around shared square and product values. That observation motivated a new input-only search operator; no public implementation or candidate rows were used. See [Hansen0223's progress notes](https://github.com/Hansen0223/Santa_2026/blob/main/PROGRESS.md). The local miner proposes approximate square-root hubs, quotient-derived partners, and target identities of the form `k * a * b + r`, with a bounded signed residual `r`. It builds any missing hub, multiplier, and residual using the repository's binary constructor, adds the new products to a locally generated value DAG, and chooses producers with the existing MILP optimizer plus deterministic greedy fallback. Every selected program is replayed and accepted only when strictly shorter than its incumbent.

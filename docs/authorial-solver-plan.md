@@ -10,7 +10,7 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 
 - A full MILP graph-union sweep reduced the validated authorial candidate from 235,657 to 235,510 instructions, saving 147.
 - A new shared target-difference operator reduced it by 10 more instructions across seven puzzles, reaching 235,500. The complete candidate passed validation across all 1,000 puzzles.
-- A 24-puzzle MILP run with a ten-second limit found no improvements. Wider shared-difference residual pilots produced large candidate sets and were stopped before a full sweep.
+- A 24-puzzle MILP run with a ten-second limit found no improvements. The residual-32/top-four shared-difference follow-up tested 40 cases and found no wins; its complete fallback-preserving CSV validated at 235,500. Wider residual pilots produced large candidate sets and were stopped before a full sweep.
 - The complete test suite passed 115 tests. See the experiment sections below for configurations and reproduction commands.
 
 Add a new dated subsection here for each subsequent day's work. Keep each score and experiment under the date on which it was measured.
@@ -56,7 +56,7 @@ python scripts/run_shared_difference_pilot.py --baseline artifacts/authorial-sha
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-shared-difference-full-seed20261331.csv
 ```
 
-Increasing the residual limit to 256 generated 133 routes for the first
+A residual-32/top-four follow-up evaluated 40 cases in 604.12 seconds and found no improvements; its full fallback-preserving output validated at 235,500. Reproduce it with `python scripts/run_shared_difference_pilot.py --baseline artifacts/authorial-shared-difference-pilot-seed20261330.csv --output artifacts/authorial-shared-difference-residual32-top4-pilot-seed20261334.csv --limit 40 --workers 8 --milp-time-limit 2 --residual-limit 32 --minimum-modulus 64 --minimum-consumers 3 --modulus-limit 4`.\n\nIncreasing the residual limit to 256 generated 133 routes for the first
 high-ranked puzzle and did not improve it. That wider candidate graph was too
 costly for this configuration, so it was stopped before a broader score claim.
 
@@ -94,7 +94,17 @@ python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-mi
 
 ## Evaluated experiment: expanded authorial graph recombination
 
-The initial full graph-union pass combined 33 locally generated value DAGs and reduced the validated candidate from 241,782 to 237,436 instructions. A follow-up added 15 distinct locally generated artifacts from recent native-beam and MILP synthesis experiments. The source graphs were validated before use; the recombiner builds a new value DAG per puzzle, applies bounded target/helper rewrites, and compiles a fresh legal program. It does not copy rows from public solutions. Greedy graph selection with two-step and internal rewrites saved a further 245 instructions, producing **237,191** total. Independent CLI validation passed all 1,000 programs. The remaining gap to 124,842 is **112,349**, so the objective remains open.
+### Initial authorial graph union
+
+#### Initial authorial graph union
+
+The initial full graph-union pass combined 33 locally generated value DAGs and reduced the validated candidate from 241,782 to **237,436** instructions, saving 4,346. The recombiner builds a new value DAG per puzzle, applies bounded target/helper rewrites, and compiles a fresh legal program. It does not copy rows from public solutions. Independent CLI validation passed all 1,000 programs.
+
+### Expanded authorial source catalog
+
+A follow-up added 15 distinct locally generated artifacts from recent native-beam and MILP synthesis experiments. Greedy graph selection with two-step and internal rewrites saved a further 245 instructions, producing **237,191** total. The remaining gap to 124,842 is **112,349**, so the objective remains open.
+
+### Follow-up graph recombination
 
 After the native search reached 235,659, a second graph-recombination pass tested additional, structurally different local checkpoints on a cost-ranked and seeded sample. The optimizer used the 235,659 candidate plus eight locally generated alternates, bounded target/helper rewrites, and exact replay. It improved one of 24 programs (`scored_0371`, 163 to 162), producing a validated full candidate of **235,658**. The gap to 124,842 is 110,816 instructions; the objective remains open. Reproduce the pass with:
 
@@ -330,6 +340,7 @@ Starting from the fully validated 259,076 candidate, internal rewrite and produc
 
 Run one reproducible batch from a validated authorial baseline with `python scripts/run_authorial_candidate_graph_pilot.py --baseline <validated-authorial-csv> --output <output-csv> --hard-count 24 --hard-offset <rank-offset> --random-count 0 --workers 8 --strategy greedy --baseline-only --internal-rewrites --internal-anchor-limit 256 --internal-producer-limit 16 --producer-search-limit 4`. Chain the next batch from the preceding output and advance the rank offset by the requested batch size. Local artifacts are ignored by Git.
 
+
 ### Bounded two-step target recipes
 
 The graph optimizer can also construct a missing helper from two observed values, then use that helper in one final target operation. The first scored attempt used all observed values as anchors on 12 costliest puzzles; it was stopped after several minutes without completing a case. A bounded version ranks values by producer fanout and DAG depth, always retaining starting and target values, and limits helper generation to a configurable anchor count. A one-puzzle pilot with 32 anchors and four producer alternatives still took 140.42 seconds and did not improve the 542-instruction incumbent for `scored_0744`. It therefore has no score gain to report and is not used as a default solver pass. The controls are exposed as `--two-step-anchor-limit` and `--producer-search-limit`; their default values preserve a small bounded search. Synthetic validity and bound checks pass in the unit suite.
@@ -407,9 +418,13 @@ The full checkpointed runner stopped at 142 of 1,000 searches after four workers
 
 A follow-up regeneration probe tried a lightweight one-seed solver configuration on the ten highest-cost puzzles. It produced no candidate within the measured per-puzzle runtime window and was stopped before scoring; no candidate or gain is claimed. This indicates that parameter-only variants of the current synthesis pipeline are too expensive for useful iterative search on the available CPU. Future work should begin with a cheaper algorithmic search and a small, deterministic ablation before launching a scored sweep.
 
+
 ### Value-DAG compaction
 
 The `ValueDagCompactor` reconstructs a value-level DAG from each authorial program, retains required target dependencies, and schedules operations into the 48 physical registers. Pressure-aware schedules and locally observed alternate producers reduced the full candidate to **263,619**. A bounded pairwise LNS over up to eight producer mutations did not improve that result. A structural scan of an earlier compacted candidate found only 97 duplicate intermediate instructions out of 263,727, leaving limited headroom from value deduplication alone.
+
+
+#### Direct target-producer rewrites
 
 A further rewrite pass now proposes direct target producers that were not present in the source program. For each computed target, it checks exact addition, subtraction, multiplication, and division relationships among the distinct values already observed in that authorial DAG. Proposals are ranked deterministically by operand depth; cycle checks, register allocation, and exact simulator replay gate acceptance. On a fixed 12-puzzle pilot chosen from the largest compaction gains, seven programs improved, five were unchanged, and the total fell by 13 instructions beyond the existing candidate. The full checkpointed pass processed all 1,000 puzzles and produced a fully replay-validated CSV at **263,391**, 228 below the prior candidate. Each checkpoint preserved the previous incumbent for unprocessed puzzles and was resumable from the frozen source hash. Reproduce the result with `python scripts/run_target_recipe_rewrites.py`.
 
@@ -421,7 +436,19 @@ A three-operation extension was prototyped by allowing a second new helper befor
 
 A reuse-aware dynamic schedule was tested as a separate ablation. At each target choice, it estimates how many remaining targets become one-operation constructions if the candidate target is retained as a live register value; each predicted saving is capped at four instructions. On a deterministic four-puzzle scored sample (two highest-cost incumbent puzzles plus two seeded random puzzles), the default and weighted schedules both totaled **1,181** instructions, with zero wins for the weighted schedule. The existing 263,139-step incumbent totaled 1,176 on that sample. The run took several minutes, so the heuristic is not promoted or expanded; its opt-in parameter defaults to zero. Reproduce with `python scripts/benchmark_dynamic_reuse_order.py`.
 
-The earlier authorial solver used deterministic Miller–Rabin primality checks and Pollard rho to find exact divisors beyond the integer catalog through 257, and expanded signed and unsigned positional radices through base 256, with additional bases 320, 384, 512, and 1,024. Against the 270,788-instruction base-128 candidate, that run improved the output to **268,704**. A hard-target-first pass reduced it to **266,290**, and a bounded reverse-expression-anchor search shortened `scored_0297` from 207 to 200 instructions, producing a fully replay-validated 1,000-row CSV at **266,283**. Subsequent value-DAG compaction and target-recipe rewrites improved that result further; their current measurements are recorded above. No public solution rows were used. Wider/deeper reverse searches were not promoted: depth 4 did not improve the tested puzzle, and a depth-5 full sweep produced no completed puzzle during the measured run. Reproduce this historical result with `python scripts/run_reverse_anchor_sample.py` using the 266,290 baseline. The remaining gap to 124,842 is still large and requires materially stronger search.
+### Radix and reverse-anchor history
+
+#### Radix bases and factorization
+
+Against the 270,788-instruction base-128 candidate, this run expanded signed and unsigned positional radices through base 256, with additional bases 320, 384, 512, and 1,024; deterministic Miller–Rabin and Pollard rho supplied exact divisors beyond the integer catalog through 257. It improved the output to **268,704**.
+
+##### Hard-target schedule
+
+A hard-target-first pass reduced the 268,704 candidate to **266,290**. Reproduce it with `python scripts/run_hard_target_schedule.py` using the radix output as baseline.
+
+##### Reverse-anchor construction
+
+A bounded reverse-expression-anchor search shortened `scored_0297` from 207 to 200 instructions, producing a fully replay-validated 1,000-row CSV at **266,283**. Subsequent value-DAG compaction and target-recipe rewrites improved that result further; their measurements are recorded above. No public solution rows were used. Wider/deeper reverse searches were not promoted: depth 4 did not improve the tested puzzle, and a depth-5 full sweep produced no completed puzzle during the measured run. Reproduce the reverse-anchor result with `python scripts/run_reverse_anchor_sample.py` using the 266,290 baseline. The remaining gap to 124,842 is still large and requires materially stronger search.
 
 To reproduce the 268,704-instruction radix candidate, place the scored puzzle CSV at `data/puzzles.csv` and the validated 270,788-instruction candidate at `artifacts/authorial-synthesis-radices-128.csv`. Run `python scripts/run_radix_bases_256.py`, then validate `artifacts/authorial-synthesis-radices-256.csv`. To reproduce the 266,290 baseline, keep that file at `artifacts/authorial-synthesis-radices-256.csv`, run `python scripts/run_hard_target_schedule.py`, and validate `artifacts/authorial-synthesis-hard-target-schedule.csv`. To reproduce the latest 266,283 candidate, keep the 266,290 file as the baseline and run `python scripts/run_reverse_anchor_sample.py`; the output is `artifacts/authorial-synthesis-reverse-anchor-sample.csv`. Generated artifacts are excluded from Git.
 

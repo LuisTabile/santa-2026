@@ -10,9 +10,38 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **235,500 instructions** across all 1,000 scored puzzles. It is fully replay-validated. A full MILP graph-union sweep saved 147 instructions from the preceding 235,657 checkpoint; a shared target-difference search saved 10 more across seven puzzles. A follow-up with a ten-second MILP limit found no gains in 24 puzzles, including the most expensive cases. It remains **110,658 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **235,500 instructions** across all 1,000 scored puzzles. It is fully replay-validated. A full MILP graph-union sweep saved 147 instructions from the preceding 235,657 checkpoint; a shared target-difference search saved 10 more across seven puzzles. A follow-up searches found no gains in a 24-puzzle ten-second MILP sample or a 40-puzzle residual-32 route sample. It remains **110,658 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
+
+### Authorial experiment results
+
+Each row reports the measured baseline and resulting total for that experiment. Some experiments branched from different locally generated checkpoints, so the baseline and result columns describe each run rather than one uninterrupted chain. The linked section records its method, validation, and reproduction command. The linked research plan also documents pilots that did not change the full candidate.
+
+| Date | Experiment | Instructions | Saved | Details |
+|---|---|---:|---:|---|
+| Dec 14, 2026 | Radix bases and factorization | 270,788 → 268,704 | 2,084 | [Method and reproduction](docs/authorial-solver-plan.md#radix-bases-and-factorization) |
+| Dec 14, 2026 | Hard-target schedule | 268,704 → 266,290 | 2,414 | [Method and reproduction](docs/authorial-solver-plan.md#hard-target-schedule) |
+| Dec 14, 2026 | Reverse-anchor construction | 266,290 → 266,283 | 7 | [Method and reproduction](docs/authorial-solver-plan.md#reverse-anchor-construction) |
+| Dec 14, 2026 | Value-DAG compaction | 266,283 → 263,619 | 2,664 | [Method and reproduction](docs/authorial-solver-plan.md#value-dag-compaction) |
+| Dec 14, 2026 | Direct target-producer rewrites | 263,619 → 263,391 | 228 | [Method and reproduction](docs/authorial-solver-plan.md#direct-target-producer-rewrites) |
+| Dec 14, 2026 | Two-step target recipes | 263,391 → 263,139 | 252 | [Method and reproduction](docs/authorial-solver-plan.md#bounded-two-step-target-recipes) |
+| Dec 14, 2026 | Candidate-graph union and native search | 263,066 → 261,426 | 1,640 | [Method and reproduction](docs/authorial-solver-plan.md#initial-authorial-graph-union) |
+| Dec 14, 2026 | Expression-factor offsets | 261,426 → 261,383 | 43 | [Method and reproduction](docs/authorial-solver-plan.md#expression-factor-offsets) |
+| Dec 14, 2026 | Shared approximate-product routes | 261,383 → 259,076 | 2,307 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-approximate-product-routes) |
+| Dec 14, 2026 | Shared internal producer rewrites | 259,076 → 256,633 | 2,443 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-internal-producer-rewrites) |
+| Dec 14, 2026 | Expanded product-route search | 256,633 → 252,024 | 4,609 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-approximate-product-routes) |
+| Dec 14, 2026 | Expanded product-route catalog | 252,024 → 251,471 | 553 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-approximate-product-routes) |
+| Dec 14, 2026 | Eighteen native beam-search batches | 251,471 → 246,733 | 4,738 | [Method and reproduction](docs/authorial-solver-plan.md#native-beam-continuation-on-fresh-random-samples) |
+| Dec 14, 2026 | Native-search follow-up batches | 246,733 → 242,441 | 4,292 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-target-order-search) |
+| Dec 14, 2026 | Shared scaled-difference search | 242,438 → 242,210 | 228 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-scaled-differences) |
+| Dec 14, 2026 | Checkpointed native search | 242,210 → 242,182 | 28 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-checkpointed-native-search) |
+| Dec 14, 2026 | Initial authorial graph union | 241,782 → 237,436 | 4,346 | [Method and reproduction](docs/authorial-solver-plan.md#initial-authorial-graph-union) |
+| Dec 14, 2026 | Expanded authorial source catalog | 237,436 → 237,191 | 245 | [Method and reproduction](docs/authorial-solver-plan.md#expanded-authorial-source-catalog) |
+| Dec 14, 2026 | Parent-diverse native beam continuation | 237,191 → 235,659 | 1,532 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-parent-diverse-native-beam-continuation) |
+| Dec 14, 2026 | Follow-up graph recombination | 235,659 → 235,658 | 1 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-graph-recombination) |
+| Dec 15, 2026 | Full MILP graph-union sweep | 235,657 → 235,510 | 147 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-full-milp-graph-union-sweep) |
+| Dec 15, 2026 | Shared target differences | 235,510 → **235,500** | 10 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-target-differences) |
 
 ### Verified public portfolio merge
 
@@ -28,21 +57,16 @@ Some Kaggle datasets cited by recent notebooks returned HTTP 403 through KaggleH
 
 ### Authorial solver experiments (December 14, 2026)
 
-The authorial solver generates programs from puzzle inputs only and does not read public solution rows. Alongside binary, signed-binary, windowed, and radix constructions, it compares seeded reverse-search passes, factor-aware decompositions, dynamic target scheduling, and shared target-producer cones. Deterministic Miller–Rabin and Pollard rho factorization add larger exact divisors to the search. The earlier radix and reverse-anchor experiments reduced the authorial candidate to **266,283**. Value-DAG compaction with register-pressure scheduling and local producer rewrites reduced it to **263,619**. A full direct-target rewrite pass produced **263,391** instructions. A second full pass added one-operation helper values and lowered the validated total to **263,139** across all 1,000 puzzles, 138,297 above the 124,842 reference. It improved 100 programs and saved 252 instructions over the direct-rewrite candidate. Details and reproduction commands are in [the solver research plan](docs/authorial-solver-plan.md).
-
-The native-search and graph-recombination work continued through December 14. Twenty-four beam-search batches evaluated 192 puzzle cases, produced 56 strict improvements, and saved 1,532 instructions from 237,191, reaching 235,659. A graph-recombination pilot improved one program and reached **235,658**. The candidate passed independent CLI validation. Every program was generated from puzzle inputs and local solver code. Further daily results are recorded below.
+The authorial candidate improved through synthesis and local recombination experiments. Their measured totals and experiment-specific documentation are listed in the table above. All candidates in this section were generated from puzzle inputs and local solver code, without public solution rows.
 
 ### Authorial solver experiments (December 15, 2026)
 
-The latest fully replay-validated authorial candidate totals **235,500 instructions**, 110,658 above the 124,842 reference. A full 1,000-puzzle MILP graph-union sweep saved 147 instructions from 235,657, reaching 235,510. A new shared target-difference search then improved seven puzzles and saved 10 more instructions. Its complete 265-puzzle eligible sweep passed independent validation at **235,500**. These candidates use no public solution rows. The 124,842 target remains unmet; experiment details and reproduction commands are in [the authorial solver research plan](docs/authorial-solver-plan.md).
+The latest fully replay-validated authorial candidate totals **235,500 instructions**, 110,658 above the 124,842 reference. The full MILP graph-union sweep saved 147 instructions, followed by seven puzzle improvements that saved 10 more. The 24-puzzle ten-second MILP sample and the 40-puzzle residual-32 route sample found no further gains. Reproduction details and validations are linked in the table above and [research plan](docs/authorial-solver-plan.md).
+Earlier native-search pilot details are retained in the [solver research plan](docs/authorial-solver-plan.md).
 
-Reproduce the expanded graph-recombination pass with `python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-recombination-shuffled-full-seed20261284.csv --output artifacts/authorial-graph-union-expanded-full-20261287.csv --hard-count 1 --hard-offset 0 --random-count 999 --workers 8 --strategy greedy --two-step --internal-rewrites --internal-anchor-limit 256 --internal-producer-limit 16 --producer-search-limit 4` and provide the locally generated `--alternate` CSV inputs recorded in [the solver research plan](docs/authorial-solver-plan.md). It checkpoints each completed puzzle and retains the baseline when no strictly shorter program is found. Full validation reported 237,191 instructions across 1,000 programs.
+Detailed historical commands, including the checkpointed native-search run, are in the [solver research plan](docs/authorial-solver-plan.md).
 
-Earlier native-search experiments are retained in [the solver research plan](docs/authorial-solver-plan.md). Fresh randomized samples produced occasional gains: an eight-puzzle beam-8 comparison saved 94 instructions; three 24-puzzle beam-8 samples saved 297, 158, and 197; three later beam-4 samples saved 277, 90, and 275; and width-256/512 continuation batches also found isolated strict improvements. Reaching the reference requires a substantially stronger search method than the bounded native pilots tested so far.
-
-Reproduce the latest improvement with `python scripts/run_checkpointed_native_pilot.py --baseline artifacts/authorial-scaled-difference-wide-seed20261275.csv --output artifacts/authorial-native-beam-checkpointed-seed20261277.csv --seed 20261277 --hard-count 1 --random-count 23 --width 32 --depth 6 --seeds 192 --anchors 384 --expansions 250000 --candidate-slack 3 --candidate-limit 16 --puzzle-beam 4 --timeout 120`, then validate with `python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-checkpointed-seed20261277.csv`. It saved 28 instructions across two of 24 sampled puzzles in 608.10 seconds and writes a complete fallback-preserving checkpoint after each case. The prior scaled-difference pass saved two instructions in 117.01 seconds; its full-pass predecessor saved 226 across 106 puzzles in 2,880.48 seconds. The method and results are documented in [the solver research plan](docs/authorial-solver-plan.md).
-
-Reproduce the latest gain from the preceding local checkpoint with `python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-beam-width256-seed20261268.csv --output artifacts/authorial-native-beam-width256-seed20261269.csv --hard-count 1 --random-count 23 --seed 20261269 --width 256 --depth 8 --seeds 256 --anchors 512 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 8`, then validate with `python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-width256-seed20261269.csv`. This run saved 147 instructions across five of 24 sampled puzzles in 2,102.19 seconds. The previous width-256 runs with seeds 20261265 and 20261267 saved 279 and 37 instructions; the width-128 run with seed 20261266 saved 43. The latest complete candidate remains locally generated and fully replay-validated.
+Additional native-search pilot measurements and their reproduction commands are documented in the [solver research plan](docs/authorial-solver-plan.md).
 
 Reproduce the latest native batch from the prior 247,039 checkpoint with `python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-beam-deep-seed20261229.csv --output artifacts/authorial-native-beam-deep-seed20261230.csv --hard-count 1 --random-count 23 --seed 20261230 --width 64 --depth 8 --seeds 256 --anchors 512 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 4`, then run `python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-deep-seed20261230.csv`. The earlier route and native checkpoints are ignored local artifacts; their commands and measured deltas are recorded in [the solver research plan](docs/authorial-solver-plan.md).
 

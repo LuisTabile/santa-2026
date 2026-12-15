@@ -16,31 +16,33 @@ The best submitted public-portfolio solution received a Kaggle public score of *
 
 ### Authorial experiment results
 
-The table highlights experiments that changed a fully validated 1,000-puzzle candidate. It is an outcome index, not a complete commit diary: some measurements were committed on a later day, and development commits also include implementation, documentation, and pilots that did not change the full score. Daily sections below cover every date with commits; the linked research plan documents methodology and reproduction.
-| Date | Experiment | Instructions | Saved | Details |
+The table highlights experiments that changed a fully validated 1,000-puzzle candidate. Historical results retain their documented sequence, but their exact measurement dates are not available in the repository records. Dated rows use the recorded experiment day. Daily project sections below follow the commit history; the linked research plan documents methods and reproduction.
+| Recorded | Experiment | Instructions | Saved | Details |
 |---|---|---:|---:|---|
-| Dec 14, 2026 | Radix bases and factorization | 270,788 → 268,704 | 2,084 | [Method and reproduction](docs/authorial-solver-plan.md#radix-bases-and-factorization) |
-| Dec 14, 2026 | Hard-target schedule | 268,704 → 266,290 | 2,414 | [Method and reproduction](docs/authorial-solver-plan.md#hard-target-schedule) |
-| Dec 14, 2026 | Reverse-anchor construction | 266,290 → 266,283 | 7 | [Method and reproduction](docs/authorial-solver-plan.md#reverse-anchor-construction) |
-| Dec 14, 2026 | Value-DAG compaction | 266,283 → 263,619 | 2,664 | [Method and reproduction](docs/authorial-solver-plan.md#value-dag-compaction) |
-| Dec 14, 2026 | Direct target-producer rewrites | 263,619 → 263,391 | 228 | [Method and reproduction](docs/authorial-solver-plan.md#direct-target-producer-rewrites) |
-| Dec 14, 2026 | Two-step target recipes | 263,391 → 263,139 | 252 | [Method and reproduction](docs/authorial-solver-plan.md#bounded-two-step-target-recipes) |
-| Dec 14, 2026 | Candidate-graph union and native search | 263,066 → 261,426 | 1,640 | [Method and reproduction](docs/authorial-solver-plan.md#initial-authorial-graph-union) |
-| Dec 14, 2026 | Expression-factor offsets | 261,426 → 261,383 | 43 | [Method and reproduction](docs/authorial-solver-plan.md#expression-factor-offsets) |
-| Dec 14, 2026 | Shared approximate-product routes | 261,383 → 259,076 | 2,307 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-approximate-product-routes) |
-| Dec 14, 2026 | Shared internal producer rewrites | 259,076 → 256,633 | 2,443 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-internal-producer-rewrites) |
-| Dec 14, 2026 | Expanded product-route search | 256,633 → 252,024 | 4,609 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-approximate-product-routes) |
-| Dec 14, 2026 | Expanded product-route catalog | 252,024 → 251,471 | 553 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-approximate-product-routes) |
-| Dec 14, 2026 | Eighteen native beam-search batches | 251,471 → 246,733 | 4,738 | [Method and reproduction](docs/authorial-solver-plan.md#native-beam-continuation-on-fresh-random-samples) |
-| Dec 14, 2026 | Native-search follow-up batches | 246,733 → 242,441 | 4,292 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-target-order-search) |
-| Dec 14, 2026 | Shared scaled-difference search | 242,438 → 242,210 | 228 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-scaled-differences) |
-| Dec 14, 2026 | Checkpointed native search | 242,210 → 242,182 | 28 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-checkpointed-native-search) |
-| Dec 14, 2026 | Initial authorial graph union | 241,782 → 237,436 | 4,346 | [Method and reproduction](docs/authorial-solver-plan.md#initial-authorial-graph-union) |
-| Dec 14, 2026 | Expanded authorial source catalog | 237,436 → 237,191 | 245 | [Method and reproduction](docs/authorial-solver-plan.md#expanded-authorial-source-catalog) |
-| Dec 14, 2026 | Parent-diverse native beam continuation | 237,191 → 235,659 | 1,532 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-parent-diverse-native-beam-continuation) |
-| Dec 14, 2026 | Follow-up graph recombination | 235,659 → 235,658 | 1 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-graph-recombination) |
+| Historical | Radix bases and factorization | 270,788 → 268,704 | 2,084 | [Method and reproduction](docs/authorial-solver-plan.md#radix-bases-and-factorization) |
+| Historical | Hard-target schedule | 268,704 → 266,290 | 2,414 | [Method and reproduction](docs/authorial-solver-plan.md#hard-target-schedule) |
+| Historical | Reverse-anchor construction | 266,290 → 266,283 | 7 | [Method and reproduction](docs/authorial-solver-plan.md#reverse-anchor-construction) |
+| Historical | Value-DAG compaction | 266,283 → 263,619 | 2,664 | [Method and reproduction](docs/authorial-solver-plan.md#value-dag-compaction) |
+| Historical | Direct target-producer rewrites | 263,619 → 263,391 | 228 | [Method and reproduction](docs/authorial-solver-plan.md#direct-target-producer-rewrites) |
+| Historical | Two-step target recipes | 263,391 → 263,139 | 252 | [Method and reproduction](docs/authorial-solver-plan.md#bounded-two-step-target-recipes) |
+| Historical | Candidate-graph union and native search | 263,066 → 261,426 | 1,640 | [Method and reproduction](docs/authorial-solver-plan.md#initial-authorial-graph-union) |
+| Historical | Expression-factor offsets | 261,426 → 261,383 | 43 | [Method and reproduction](docs/authorial-solver-plan.md#expression-factor-offsets) |
+| Historical | Shared approximate-product routes | 261,383 → 259,076 | 2,307 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-approximate-product-routes) |
+| Historical | Shared internal producer rewrites | 259,076 → 256,633 | 2,443 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-internal-producer-rewrites) |
+| Historical | Expanded product-route search | 256,633 → 252,024 | 4,609 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-approximate-product-routes) |
+| Historical | Expanded product-route catalog | 252,024 → 251,471 | 553 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-approximate-product-routes) |
+| Historical | Eighteen native beam-search batches | 251,471 → 246,733 | 4,738 | [Method and reproduction](docs/authorial-solver-plan.md#native-beam-continuation-on-fresh-random-samples) |
+| Historical | Native-search follow-up batches | 246,733 → 242,441 | 4,292 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-target-order-search) |
+| Historical | Shared scaled-difference search | 242,438 → 242,210 | 228 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-scaled-differences) |
+| Historical | Checkpointed native search | 242,210 → 242,182 | 28 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-checkpointed-native-search) |
+| Historical | Initial authorial graph union | 241,782 → 237,436 | 4,346 | [Method and reproduction](docs/authorial-solver-plan.md#initial-authorial-graph-union) |
+| Historical | Expanded authorial source catalog | 237,436 → 237,191 | 245 | [Method and reproduction](docs/authorial-solver-plan.md#expanded-authorial-source-catalog) |
+| Historical | Parent-diverse native beam continuation | 237,191 → 235,659 | 1,532 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-parent-diverse-native-beam-continuation) |
+| Historical | Follow-up graph recombination | 235,659 → 235,658 | 1 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-graph-recombination) |
 | Dec 15, 2026 | Full MILP graph-union sweep | 235,657 → 235,510 | 147 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-full-milp-graph-union-sweep) |
 | Dec 15, 2026 | Shared target differences | 235,510 → **235,500** | 10 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-target-differences) |
+| Dec 15, 2026 | Native beam continuation, round 1 | 235,500 → 235,493 | 7 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-fresh-native-beam-continuation) |
+| Dec 15, 2026 | Native beam continuation, round 2 | 235,493 → **235,485** | 8 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-fresh-native-beam-continuation) |
 
 ### Verified public portfolio merge
 
@@ -80,4 +82,4 @@ Native beam-search batches, target-order follow-ups, shared scaled differences, 
 
 ### Project work (December 15, 2026)
 
-The full MILP graph-union sweep saved 147 instructions, followed by seven shared target-difference improvements that saved 10 more. The latest authorial candidate totals **235,500 instructions** and is replay-validated across all 1,000 puzzles. The 24-puzzle ten-second MILP sample and 40-puzzle residual-32 route sample found no further gains. Details and reproduction steps are linked in the table above and [research plan](docs/authorial-solver-plan.md).
+The full MILP graph-union sweep and shared target-difference search brought the authorial candidate to 235,500. Two fresh native-beam batches then saved 7 and 8 instructions, reaching **235,485**, replay-validated across all 1,000 puzzles. The earlier 24-puzzle ten-second MILP and 40-puzzle residual-32 route samples found no gains. Details and reproduction steps are linked in the table above and [research plan](docs/authorial-solver-plan.md).

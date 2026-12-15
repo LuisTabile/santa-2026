@@ -65,6 +65,23 @@ Each puzzle is a bounded straight-line program problem with 48 mutable registers
 - A public collaboration report describes local CPU search around groups of existing values and acyclic graph selection with shared helpers. This motivated testing parent-lineage diversity in the local puzzle beam; only the high-level search idea was consulted, not its code or puzzle programs. See the [solver experiment notes](https://github.com/Hansen0223/Santa_2026/blob/main/collaboration/methods.md).
 - A public method summary describes retaining several unresolved target residuals and searching quotient/difference relations between them. This motivated an independently written shared target-difference route miner. No public implementation or program rows were used. See the [high-level method notes](https://github.com/Hansen0223/Santa_2026/blob/main/generative/NOTICE.md).
 
+
+## Evaluated experiment: fresh native-beam continuation
+
+Two follow-up batches resumed the 235,500 fully validated authorial candidate with a fresh seeded sample policy. Both used the local native solver with width 256, depth 8, 256 seeds, 512 anchors, one million expansions, ascending target order, puzzle beam 8, and parent-diverse retention. No public program rows were used.
+
+The first batch selected four highest-cost and four seeded-random puzzles. It improved `scored_0737` from 140 to 136 and `scored_0911` from 109 to 106, saving seven instructions in 336.77 seconds. The fallback-preserving output validated across all 1,000 puzzles at **235,493**.
+
+The second batch used the next four highest-cost cases plus four independently seeded random cases and a 180-second per-case timeout. One puzzle improved: `scored_0495` went from 146 to 138. It saved eight instructions in 424.04 seconds, and the complete output validated at **235,485**.
+
+Reproduce the batches with:
+
+```powershell
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-shared-difference-full-seed20261331.csv --output artifacts/authorial-native-freshcost-pilot-seed20261215.csv --seed 20261215 --hard-count 4 --hard-offset 0 --random-count 4 --width 256 --depth 8 --seeds 256 --anchors 512 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 8 --parent-diverse-beam --puzzle-timeout 600
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-freshcost-pilot-seed20261215.csv
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-freshcost-pilot-seed20261215.csv --output artifacts/authorial-native-freshcost-pilot-seed20261216.csv --seed 20261216 --hard-count 4 --hard-offset 4 --random-count 4 --width 256 --depth 8 --seeds 256 --anchors 512 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 8 --parent-diverse-beam --puzzle-timeout 180
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-freshcost-pilot-seed20261216.csv
+```
 ## Evaluated experiment: shared target differences
 
 The new route miner takes a pair of required targets as pivots and proposes

@@ -160,26 +160,43 @@ def run_pilot(args: argparse.Namespace) -> None:
     by_id = {puzzle.puzzle_id: puzzle for puzzle in sample}
     for target_order in args.target_orders:
         for puzzle_beam in args.puzzle_beams:
-            start = time.perf_counter()
-            result = subprocess.run(
-                [*command, "--puzzle-beam", str(puzzle_beam)],
-                input="\n".join(encode_puzzle(puzzle, target_order) for puzzle in sample) + "\n",
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-            elapsed += time.perf_counter() - start
-            if result.returncode:
-                raise RuntimeError(
-                    f"Native search failed for order={target_order}, beam={puzzle_beam}:\n"
-                    f"{result.stderr}"
-                )
-            candidates = parse_native_output(result.stdout)
-            if set(candidates) != set(by_id):
-                raise ValueError(
-                    f"Native solver returned an incomplete run for order={target_order}, "
-                    f"beam={puzzle_beam}"
-                )
+            candidates = {}
+            for puzzle in sample:
+                start = time.perf_counter()
+                try:
+                    result = subprocess.run(
+                        [*command, "--puzzle-beam", str(puzzle_beam)],
+                        input=encode_puzzle(puzzle, target_order) + "\n",
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=args.puzzle_timeout,
+                    )
+                except subprocess.TimeoutExpired:
+                    elapsed += time.perf_counter() - start
+                    print(
+                        f"TIMEOUT puzzle={puzzle.puzzle_id} order={target_order} "
+                        f"beam={puzzle_beam} seconds={args.puzzle_timeout}; retaining baseline",
+                        flush=True,
+                    )
+                    continue
+                elapsed += time.perf_counter() - start
+                if result.returncode:
+                    print(
+                        f"SEARCH_FAILURE puzzle={puzzle.puzzle_id} order={target_order} "
+                        f"beam={puzzle_beam}; retaining baseline; {result.stderr.strip()}",
+                        flush=True,
+                    )
+                    continue
+                parsed = parse_native_output(result.stdout)
+                if set(parsed) != {puzzle.puzzle_id}:
+                    print(
+                        f"INVALID_NATIVE_OUTPUT puzzle={puzzle.puzzle_id} "
+                        f"order={target_order} beam={puzzle_beam}; retaining baseline",
+                        flush=True,
+                    )
+                    continue
+                candidates.update(parsed)
 
             order_wins = 0
             order_score_delta = 0
@@ -245,6 +262,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--anchors", type=int, default=96)
     parser.add_argument("--expansions", type=int, default=250_000)
     parser.add_argument(
+        "--puzzle-timeout",
+        type=float,
+        default=600.0,
+        help="Maximum native-search seconds per puzzle before retaining its baseline",
+    )
+    parser.add_argument(
         "--target-orders",
         type=lambda value: tuple(part.strip() for part in value.split(",") if part.strip()),
         default=("ascending",),
@@ -266,6 +289,8 @@ def parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if min(args.hard_count, args.width, args.depth, args.seeds, args.anchors, args.expansions) < 1:
         parser.error("all search limits and the hard sample size must be positive")
+    if args.puzzle_timeout <= 0:
+        parser.error("puzzle timeout must be positive")
     if args.hard_offset < 0 or args.random_count < 0:
         parser.error("hard offset and random sample size cannot be negative")
     supported_orders = {"ascending", "descending", "balanced-radix-cost"}

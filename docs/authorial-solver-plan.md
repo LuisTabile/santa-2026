@@ -55,14 +55,18 @@ A matched high-budget run on eight scored puzzles selected the same two wins
 and same 237,168 full-candidate total as the default policy, while taking
 256.39 seconds compared with 380.24 seconds; the default remains unchanged
 because this was one matched runtime sample. The opt-in policy was then used
-in 22 fresh native batches (the first of 23 total batches used the default).
-With hard-rank offsets and seeded random cases, the chain evaluated 184 puzzle
-cases, shortened 53 programs, and saved 1,408 instructions from the fully
-validated 237,191 candidate. The resulting 1,000-program CSV validates at
-**235,783**, still 110,941 above 124,842. Across the 23 batches, native search
-took 10,567.18 seconds. The rank offset prevents each batch from spending its
-hard slot on the same longest puzzle. Full configuration and a reproducible
-chaining command are in the [native search design](native-beam-search-design.md).
+in 23 fresh native batches (the first of 24 total batches used the default).
+With hard-rank offsets and seeded random cases, the first 23 batches evaluated
+184 puzzle cases, shortened 53 programs, and saved 1,408 instructions. Batch
+20261316 added three wins among seven completed searches; one additional hard
+case hit its 300-second per-puzzle timeout and safely retained the baseline.
+The 24-batch chain evaluated 192 cases, shortened 56 programs, and saved 1,532
+instructions from the fully validated 237,191 candidate. The resulting
+1,000-program CSV validates at **235,659**, still 110,817 above 124,842. The
+latest batch took 843.15 seconds of native search. The rank offset prevents
+each batch from spending its hard slot on the same longest puzzle. Full
+configuration and a reproducible chaining command are in the [native search
+design](native-beam-search-design.md).
 
 ## Evaluated experiment: shared scaled differences
 

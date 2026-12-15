@@ -1,10 +1,12 @@
 """Tests for deterministic native pilot input preparation."""
 
 import unittest
+from unittest.mock import patch
+from argparse import Namespace
 
 from santa_elf.models import Puzzle
 from scripts.run_checkpointed_native_pilot import select_checkpointed_sample
-from scripts.run_native_beam_pilot import encode_puzzle, select_sample
+from scripts.run_native_beam_pilot import encode_puzzle, run_pilot, select_sample
 
 
 class NativePilotEncodingTests(unittest.TestCase):
@@ -95,6 +97,50 @@ class NativeSampleTests(unittest.TestCase):
 
         self.assertEqual(selected_ids[:2], ["native_3", "native_4"])
         self.assertEqual(len(selected_ids), len(set(selected_ids)))
+
+
+class NativePilotTimeoutTests(unittest.TestCase):
+    """Ensure a slow puzzle keeps its valid authorial fallback."""
+
+    def test_timed_out_search_retains_valid_baseline(self) -> None:
+        from pathlib import Path
+        import subprocess
+
+        from santa_elf.models import Instruction
+
+        puzzle = Puzzle("fixture", (2,), (3,), 100)
+        baseline = {"fixture": [Instruction("+", 0, 0, 0)]}
+        args = Namespace(
+            baseline=Path("baseline.csv"),
+            output=Path("candidate.csv"),
+            seed=1,
+            hard_count=1,
+            hard_offset=0,
+            random_count=0,
+            width=1,
+            depth=1,
+            seeds=1,
+            anchors=1,
+            expansions=1,
+            candidate_slack=0,
+            candidate_limit=1,
+            parent_diverse_beam=False,
+            target_orders=("ascending",),
+            puzzle_beams=(1,),
+            puzzle_timeout=0.01,
+        )
+
+        with (
+            patch("scripts.run_native_beam_pilot.load_puzzles", return_value=(puzzle,)),
+            patch("scripts.run_native_beam_pilot.read_submission", return_value=baseline),
+            patch("scripts.run_native_beam_pilot.validate_submission", return_value=(1, 1)),
+            patch("scripts.run_native_beam_pilot.compile_solver"),
+            patch("scripts.run_native_beam_pilot.subprocess.run", side_effect=subprocess.TimeoutExpired("native", 0.01)),
+            patch("scripts.run_native_beam_pilot.write_submission") as write_submission,
+        ):
+            run_pilot(args)
+
+        self.assertEqual(write_submission.call_args.args[1], [("fixture", baseline["fixture"])])
 
 
 if __name__ == "__main__":

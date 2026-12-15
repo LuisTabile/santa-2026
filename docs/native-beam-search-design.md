@@ -155,16 +155,19 @@ parent-diverse policies selected the same two improvements and the same
 enough to change the default, but it justified using the opt-in policy for a
 fresh multi-seed search.
 
-Starting from the fully validated 237,191 authorial candidate, 23 sequential
+Starting from the fully validated 237,191 authorial candidate, 24 sequential
 native runs used beam width 256, depth 8, 256 seeds, 512 anchors, one million
 expansions, candidate slack 3, candidate limit 16, ascending target order, and
 puzzle beam 8. The first run used seed 20261292; the remaining runs enabled
 parent diversity. Each run selected one hard puzzle at the documented rank
 offset plus seven seeded-random puzzles, replayed all candidates, and retained
-only strict improvements. The 23 runs evaluated 184 cases, improved 53
-programs, and saved 1,408 instructions in 10,567.18 native-search seconds. The
-final CSV validated all 1,000 programs at **235,783**, still 110,941 above the
-124,842 objective.
+only strict improvements. The first 23 runs evaluated 184 cases, improved 53
+programs, and saved 1,408 instructions in 10,567.18 native-search seconds.
+Batch 20261316 evaluated eight cases with a 300-second per-puzzle timeout; one
+case timed out and retained its baseline. Three cases improved, saving a
+further 85 instructions in 843.15 seconds. The full chain evaluated 192 cases,
+improved 56 programs, and saved 1,532 instructions. The final CSV validated
+all 1,000 programs at **235,659**, still 110,817 above the 124,842 objective.
 
 The reproducible PowerShell loop below chains the same seeds, rank offsets,
 and search settings. The initial authorial input CSV and Kaggle puzzle data
@@ -172,7 +175,7 @@ must be present locally under `artifacts/` and `data/`.
 
 ```powershell
 $baseline = "artifacts/authorial-graph-union-expanded-full-20261287.csv"
-foreach ($seed in 20261292..20261314) {
+foreach ($seed in 20261292..20261316) {
   $offset = [Math]::Max(0, $seed - 20261294)
   if ($seed -eq 20261292) {
     $output = "artifacts/authorial-native-beam-width256-seed$seed.csv"
@@ -195,7 +198,8 @@ foreach ($seed in 20261292..20261314) {
     "--candidate-slack", "3",
     "--candidate-limit", "16",
     "--target-orders", "ascending",
-    "--puzzle-beams", "8"
+    "--puzzle-beams", "8",
+    "--puzzle-timeout", "300"
   )
   if ($seed -gt 20261292) { $arguments += "--parent-diverse-beam" }
   python @arguments

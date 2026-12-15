@@ -6,6 +6,42 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 
 ## Daily progress log
 
+### December 9, 2026
+
+- Initialized the Santa 2026 solver and submission validator, with reusable arithmetic chains and randomized validation.
+- Added signed-digit construction and documented the first competition submission and public-frontier audit.
+- See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-09&until=2026-12-10).
+
+### December 10, 2026
+
+- Added adaptive radix synthesis, reusable constant bases, factor-aware construction, and dead-code pruning.
+- Expanded seeded synthesis and target scheduling, recording the authorial benchmark progression in commit documentation.
+- See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-10&until=2026-12-11).
+
+### December 11, 2026
+
+- Expanded exact and expression-derived factor search and added shared target-producer cone selection.
+- Compared dynamic target schedules and documented the separation between authorial and public-portfolio scores.
+- See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-11&until=2026-12-12).
+
+### December 12, 2026
+
+- Expanded radix search through base 256 and added reverse-expression anchors and expression-valued offsets.
+- Added value-DAG compaction and parallel scored searches; checkpoint notes record the partially completed offset sweep.
+- See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-12&until=2026-12-13).
+
+### December 13, 2026
+
+- Added value-DAG producer rewrites, two-step target recipes, native beam search, and MILP candidate-graph unions.
+- Evaluated shared approximate-product routes, internal producer rewrites, and bounded follow-up searches, documenting completed, neutral, and stopped runs.
+- See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-13&until=2026-12-14).
+
+### December 14, 2026
+
+- Native-search batches and follow-ups, shared scaled differences, and checkpointed search improved the authorial candidate.
+- Parent-diverse beam continuation and graph recombination further reduced the full-candidate total. Per-experiment totals and details are in the README table.
+- See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-14&until=2026-12-15).
+
 ### December 15, 2026
 
 - A full MILP graph-union sweep reduced the validated authorial candidate from 235,657 to 235,510 instructions, saving 147.

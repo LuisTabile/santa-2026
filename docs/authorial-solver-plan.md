@@ -16,6 +16,32 @@ Each puzzle is a bounded straight-line program problem with 48 mutable registers
 - Recent competition writeups describe value-set exploration, local cone rebuilds, portfolio unions, and solver-driven recombination. This project will implement its own search and synthesis pipeline rather than copy public programs or submit a merged portfolio.
 - Recent public Kaggle experiments also report gains from backward frontier search and dictionaries of short expressions. These motivate bounded reverse search and reusable small constants here; this repository does not import their program rows or implementation code. See the [backward frontier rewrite notebook](https://www.kaggle.com/code/avazaku/elf-calc-backward-frontier-rewrite) and the [wider dictionary notebook](https://www.kaggle.com/code/konbu17/santa-2026-wider-dictionary-portfolio-163k).
 
+## Evaluated experiment: expanded authorial graph recombination
+
+The initial full graph-union pass combined 33 locally generated value DAGs and reduced the validated candidate from 241,782 to 237,436 instructions. A follow-up added 15 distinct locally generated artifacts from recent native-beam and MILP synthesis experiments. The source graphs were validated before use; the recombiner builds a new value DAG per puzzle, applies bounded target/helper rewrites, and compiles a fresh legal program. It does not copy rows from public solutions. Greedy graph selection with two-step and internal rewrites saved a further 245 instructions, producing **237,191** total. Independent CLI validation passed all 1,000 programs. The remaining gap to 124,842 is **112,349**, so the objective remains open.
+
+The full pass took 4,446.86 seconds. Reproduce it from the earlier 237,436 candidate with the following command; all `--alternate` files are ignored, local authorial synthesis outputs:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-recombination-shuffled-full-seed20261284.csv --output artifacts/authorial-graph-union-expanded-full-20261287.csv --hard-count 1 --hard-offset 0 --random-count 999 --workers 8 --strategy greedy --two-step --internal-rewrites --internal-anchor-limit 256 --internal-producer-limit 16 --producer-search-limit 4 `
+  --alternate artifacts/authorial-synthesis-candidate-graph-expanded-pilot.csv `
+  --alternate artifacts/authorial-synthesis-candidate-graph-multi-pilot.csv `
+  --alternate artifacts/authorial-synthesis-candidate-graph-refined-pilot.csv `
+  --alternate artifacts/authorial-synthesis-candidate-graph-union-pilot.csv `
+  --alternate artifacts/authorial-synthesis-milp-diverse-full.csv `
+  --alternate artifacts/authorial-synthesis-milp-diverse-pilot.csv `
+  --alternate artifacts/authorial-synthesis-milp-expanded-sources-full.csv `
+  --alternate artifacts/authorial-synthesis-milp-expanded-sources-pilot.csv `
+  --alternate artifacts/authorial-synthesis-milp-extra-sources-pilot.csv `
+  --alternate artifacts/authorial-synthesis-milp-full.csv `
+  --alternate artifacts/authorial-synthesis-milp-longer-full.csv `
+  --alternate artifacts/authorial-synthesis-milp-longer-pilot.csv `
+  --alternate artifacts/authorial-synthesis-milp-native-expanded-pilot.csv `
+  --alternate artifacts/authorial-synthesis-native-beam-expanded-pilot.csv `
+  --alternate artifacts/authorial-synthesis-native-beam-order-sweep.csv
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-expanded-full-20261287.csv
+```
+
 ## Evaluated experiment: shared scaled differences
 
 The research phase identified a useful multi-output pattern: one target can

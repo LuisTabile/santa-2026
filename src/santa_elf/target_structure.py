@@ -55,6 +55,222 @@ class ScaledDifferenceRoute:
     residual: int
 
 
+@dataclass(frozen=True, slots=True)
+class SharedDifferenceRoute:
+    """Represent one target as a small quotient of a shared target difference."""
+
+    modulus: int
+    pivot_left: int
+    pivot_right: int
+    target: int
+    quotient: int
+    residual: int
+
+
+def discover_shared_difference_routes(
+    puzzle: Puzzle,
+    *,
+    residual_limit: int = 16,
+    minimum_modulus: int = 64,
+    minimum_consumers: int = 3,
+    modulus_limit: int = 16,
+) -> tuple[SharedDifferenceRoute, ...]:
+    """Find large target differences that compress several other targets.
+
+    For a pivot pair ``a, b``, the candidate modulus is ``abs(a - b)``. Other
+    targets are represented as ``q * modulus + residual`` with a centered
+    residual. The pivot targets remain ordinary required outputs, so the graph
+    optimizer can choose whether their difference is worth materializing.
+    """
+    if (
+        residual_limit < 0
+        or minimum_modulus < 1
+        or minimum_consumers < 1
+        or modulus_limit < 1
+    ):
+        raise ValueError("Search limits must be positive, except residual_limit may be zero")
+
+    target_values = set(puzzle.targets)
+    known_values = target_values.union(puzzle.starting_values)
+    candidates: dict[int, tuple[tuple[int, int, int, int], tuple[SharedDifferenceRoute, ...]]] = {}
+    for left_index, pivot_left in enumerate(puzzle.targets):
+        for pivot_right in puzzle.targets[:left_index]:
+            modulus = pivot_left - pivot_right
+            if (
+                modulus < minimum_modulus
+                or modulus in known_values
+                or modulus > puzzle.value_limit
+            ):
+                continue
+            routes: list[SharedDifferenceRoute] = []
+            estimated_saving = 0
+            for target in puzzle.targets:
+                if target in (pivot_left, pivot_right):
+                    continue
+                quotient, residual = divmod(target, modulus)
+                if residual * 2 > modulus:
+                    quotient += 1
+                    residual -= modulus
+                if quotient < 1 or abs(residual) > residual_limit:
+                    continue
+                routes.append(
+                    SharedDifferenceRoute(
+                        modulus,
+                        pivot_left,
+                        pivot_right,
+                        target,
+                        quotient,
+                        residual,
+                    )
+                )
+                target_cost = target.bit_length() + target.bit_count()
+                quotient_cost = quotient.bit_length() + quotient.bit_count()
+                residual_cost = (
+                    abs(residual).bit_length() + abs(residual).bit_count()
+                    if residual > 0
+                    else 0
+                )
+                estimated_saving += max(0, target_cost - quotient_cost - residual_cost - 3)
+            if len(routes) < minimum_consumers:
+                continue
+            rank = (estimated_saving, len(routes), modulus.bit_length(), -modulus)
+            current = candidates.get(modulus)
+            if current is None or rank > current[0]:
+                candidates[modulus] = (rank, tuple(routes))
+
+    selected = sorted(
+        candidates.values(),
+        key=lambda item: (item[0], tuple(route.target for route in item[1])),
+        reverse=True,
+    )[:modulus_limit]
+    return tuple(
+        sorted(
+            (route for _, routes in selected for route in routes),
+            key=lambda route: (
+                route.modulus,
+                route.pivot_left,
+                route.pivot_right,
+                route.target,
+            ),
+        )
+    )
+
+
+def synthesize_shared_difference_candidate(
+    puzzle: Puzzle,
+    incumbent: Iterable[Instruction],
+    routes: Iterable[SharedDifferenceRoute],
+    *,
+    milp_time_limit: float = 1.0,
+) -> list[Instruction]:
+    """Add shared target-difference routes and select a replay-valid DAG."""
+    incumbent_program = list(incumbent)
+    routes = tuple(routes)
+    if not routes:
+        return incumbent_program
+    original_result = simulate(puzzle, incumbent_program)
+
+    helper_values = {
+        value
+        for route in routes
+        for value in (route.quotient, abs(route.residual))
+        if value > 0 and value not in puzzle.starting_values
+    }
+    source_programs = [incumbent_program]
+    if helper_values:
+        helper_puzzle = Puzzle(
+            f"{puzzle.puzzle_id}-shared-differences",
+            puzzle.starting_values,
+            tuple(sorted(helper_values)),
+            puzzle.value_limit,
+            puzzle.registers,
+        )
+        helper_program = BinaryConstructionSolver().solve(
+            helper_puzzle,
+            use_shallow=False,
+        )
+        simulate(helper_puzzle, helper_program)
+        source_programs.append(helper_program)
+
+    nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+        puzzle,
+        source_programs,
+    )
+
+    def ensure_node(value: int, producer: _ValueProducer) -> int:
+        node_id = value_to_node.get(value)
+        if node_id is not None:
+            if nodes[node_id].operator is not None:
+                options = producers.setdefault(node_id, [])
+                if producer not in options:
+                    options.append(producer)
+            return node_id
+        node_id = len(nodes)
+        nodes.append(_ValueNode(value, producer.operator, producer.left, producer.right))
+        value_to_node[value] = node_id
+        producers[node_id] = [producer]
+        return node_id
+
+    difference_nodes: dict[int, int] = {}
+    for route in routes:
+        pivot_left = value_to_node[route.pivot_left]
+        pivot_right = value_to_node[route.pivot_right]
+        difference_nodes[route.modulus] = ensure_node(
+            route.modulus,
+            _ValueProducer("-", pivot_left, pivot_right),
+        )
+
+    for route in routes:
+        modulus_node = difference_nodes[route.modulus]
+        quotient_node = value_to_node[route.quotient]
+        product = route.quotient * route.modulus
+        if product > puzzle.value_limit:
+            continue
+        product_node = ensure_node(
+            product,
+            _ValueProducer("*", quotient_node, modulus_node),
+        )
+        if route.residual == 0:
+            continue
+        target_node = value_to_node[route.target]
+        residual_node = value_to_node[abs(route.residual)]
+        producer = _ValueProducer(
+            "+" if route.residual > 0 else "-",
+            product_node,
+            residual_node,
+        )
+        options = producers.setdefault(target_node, [])
+        if producer not in options:
+            options.insert(0, producer)
+
+    try:
+        candidate = ValueDagCompactor._optimize_candidate_graph_milp(
+            puzzle,
+            nodes,
+            value_to_node,
+            producers,
+            incumbent_program,
+            original_result,
+            False,
+            milp_time_limit,
+        )
+    except RuntimeError:
+        candidate = incumbent_program
+    if len(candidate) >= len(incumbent_program):
+        candidate = ValueDagCompactor._optimize_candidate_graph(
+            puzzle,
+            nodes,
+            value_to_node,
+            producers,
+            incumbent_program,
+            original_result,
+            False,
+            producer_search_limit=min(8, max(4, len(routes))),
+        )
+    simulate(puzzle, candidate)
+    return candidate if len(candidate) < len(incumbent_program) else incumbent_program
+
+
 def discover_scaled_difference_routes(
     puzzle: Puzzle,
     *,

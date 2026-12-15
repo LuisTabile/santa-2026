@@ -10,12 +10,15 @@ from santa_elf.target_structure import (
     ProductRoute,
     ProductSumRoute,
     ScaledDifferenceRoute,
+    SharedDifferenceRoute,
     discover_product_routes,
     discover_product_sum_routes,
     discover_scaled_difference_routes,
+    discover_shared_difference_routes,
     synthesize_product_candidate,
     synthesize_product_sum_candidate,
     synthesize_scaled_difference_candidate,
+    synthesize_shared_difference_candidate,
 )
 
 
@@ -190,6 +193,72 @@ class ScaledDifferenceRouteTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Search limits"):
             discover_scaled_difference_routes(puzzle, scale_limit=0)
+
+
+class SharedDifferenceRouteTests(unittest.TestCase):
+    """Check shared-modulus discovery and exact graph synthesis."""
+
+    def test_discovery_finds_small_residuals_around_a_target_difference(self) -> None:
+        puzzle = Puzzle(
+            "shared_difference",
+            (1,),
+            (1_000_003, 2_000_003, 3_000_003, 4_000_003, 5_000_003),
+            10_000_000,
+        )
+
+        routes = discover_shared_difference_routes(
+            puzzle,
+            residual_limit=4,
+            minimum_modulus=100_000,
+            minimum_consumers=3,
+            modulus_limit=32,
+        )
+
+        self.assertIn(
+            SharedDifferenceRoute(1_000_000, 2_000_003, 1_000_003, 3_000_003, 3, 3),
+            routes,
+        )
+        for route in routes:
+            self.assertEqual(
+                route.target,
+                route.quotient * route.modulus + route.residual,
+            )
+
+    def test_synthesis_replays_and_shortens_repeated_multiple_targets(self) -> None:
+        puzzle = Puzzle(
+            "shared_difference",
+            (1,),
+            tuple(
+                quotient * 1_234_567_890_123 + 7
+                for quotient in (1, 2, 7, 11, 19, 23, 41)
+            ),
+            10**18,
+        )
+        baseline = BinaryConstructionSolver().solve(puzzle, use_shallow=False)
+        routes = discover_shared_difference_routes(
+            puzzle,
+            residual_limit=16,
+            minimum_modulus=100_000,
+            minimum_consumers=3,
+            modulus_limit=8,
+        )
+
+        candidate = synthesize_shared_difference_candidate(
+            puzzle,
+            baseline,
+            routes,
+            milp_time_limit=1.0,
+        )
+
+        replay = simulate(puzzle, candidate)
+        self.assertEqual(replay.covered_targets, frozenset(puzzle.targets))
+        self.assertLess(len(candidate), len(baseline))
+
+    def test_discovery_rejects_invalid_limits(self) -> None:
+        puzzle = Puzzle("invalid_shared_difference", (1,), (10, 20), 100)
+
+        with self.assertRaisesRegex(ValueError, "Search limits"):
+            discover_shared_difference_routes(puzzle, minimum_consumers=0)
 
 
 if __name__ == "__main__":

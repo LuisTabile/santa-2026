@@ -16,6 +16,38 @@ Each puzzle is a bounded straight-line program problem with 48 mutable registers
 - Recent competition writeups describe value-set exploration, local cone rebuilds, portfolio unions, and solver-driven recombination. This project will implement its own search and synthesis pipeline rather than copy public programs or submit a merged portfolio.
 - Recent public Kaggle experiments also report gains from backward frontier search and dictionaries of short expressions. These motivate bounded reverse search and reusable small constants here; this repository does not import their program rows or implementation code. See the [backward frontier rewrite notebook](https://www.kaggle.com/code/avazaku/elf-calc-backward-frontier-rewrite) and the [wider dictionary notebook](https://www.kaggle.com/code/konbu17/santa-2026-wider-dictionary-portfolio-163k).
 - A public collaboration report describes local CPU search around groups of existing values and acyclic graph selection with shared helpers. This motivated testing parent-lineage diversity in the local puzzle beam; only the high-level search idea was consulted, not its code or puzzle programs. See the [solver experiment notes](https://github.com/Hansen0223/Santa_2026/blob/main/collaboration/methods.md).
+- A public method summary describes retaining several unresolved target residuals and searching quotient/difference relations between them. This motivated an independently written shared target-difference route miner. No public implementation or program rows were used. See the [high-level method notes](https://github.com/Hansen0223/Santa_2026/blob/main/generative/NOTICE.md).
+
+## Evaluated experiment: shared target differences
+
+The new route miner takes a pair of required targets as pivots and proposes
+their positive difference as a shared modulus. Other targets may then be
+written as `quotient * modulus + centered_residual`. The graph includes the
+subtraction producer for the pivot pair and quotient/residual helper programs
+generated from puzzle starts. MILP graph selection chooses among these routes
+and the incumbent producers; exact replay gates every candidate.
+
+On a synthetic seven-target fixture, the method reduced the program from 41 to
+35 instructions. The first scored pilot ranked puzzles by estimated quotient
+compression, tested 40, improved four, and saved seven instructions. The
+full pass covered all 265 puzzles with at least one route under the fixed
+discovery limits. It improved three additional puzzles and saved three more
+instructions, yielding **235,500** total from the 235,510 baseline. Across
+both runs, seven puzzles improved and ten instructions were saved. Independent
+CLI validation confirmed all 1,000 programs. The remaining gap to 124,842 is
+**110,658**; the objective remains open.
+
+Reproduce the full pass from the previous validated MILP candidate with:
+
+```powershell
+python scripts/run_shared_difference_pilot.py --baseline artifacts/authorial-graph-union-milp-full-seed20261328.csv --output artifacts/authorial-shared-difference-pilot-seed20261330.csv --limit 40 --workers 8 --milp-time-limit 2 --residual-limit 16 --minimum-modulus 64 --minimum-consumers 3 --modulus-limit 16
+python scripts/run_shared_difference_pilot.py --baseline artifacts/authorial-shared-difference-pilot-seed20261330.csv --output artifacts/authorial-shared-difference-full-seed20261331.csv --limit 1000 --workers 8 --milp-time-limit 1 --residual-limit 16 --minimum-modulus 64 --minimum-consumers 3 --modulus-limit 16
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-shared-difference-full-seed20261331.csv
+```
+
+Increasing the residual limit to 256 generated 133 routes for the first
+high-ranked puzzle and did not improve it. That wider candidate graph was too
+costly for this configuration, so it was stopped before a broader score claim.
 
 ## Evaluated experiment: full MILP graph-union sweep
 

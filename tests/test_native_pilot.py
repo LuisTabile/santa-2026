@@ -1,8 +1,8 @@
-"""Tests for deterministic native pilot input preparation."""
-
+from argparse import Namespace
+import subprocess
+import threading
 import unittest
 from unittest.mock import patch
-from argparse import Namespace
 
 from santa_elf.models import Instruction, Puzzle
 from santa_elf.simulator import simulate
@@ -165,6 +165,7 @@ class NativePilotTimeoutTests(unittest.TestCase):
             target_orders=("ascending",),
             puzzle_beams=(1,),
             puzzle_timeout=0.01,
+            workers=1,
         )
 
         with (
@@ -178,6 +179,75 @@ class NativePilotTimeoutTests(unittest.TestCase):
             run_pilot(args)
 
         self.assertEqual(write_submission.call_args.args[1], [("fixture", baseline["fixture"])])
+
+
+class NativePilotConcurrencyTests(unittest.TestCase):
+    """Ensure independent puzzle searches can run concurrently."""
+
+    def test_worker_pool_runs_independent_puzzles_in_parallel(self) -> None:
+        puzzles = (
+            Puzzle("fixture_a", (2,), (4,), 100),
+            Puzzle("fixture_b", (2,), (4,), 100),
+        )
+        baseline = {
+            puzzle.puzzle_id: [
+                Instruction("+", 0, 0, 1),
+                Instruction("+", 0, 0, 1),
+            ]
+            for puzzle in puzzles
+        }
+        args = Namespace(
+            baseline=None,
+            output=None,
+            seed=1,
+            hard_count=1,
+            hard_offset=0,
+            random_count=0,
+            include_id=[puzzle.puzzle_id for puzzle in puzzles],
+            trace=False,
+            profile="all",
+            width=1,
+            depth=1,
+            seeds=1,
+            anchors=1,
+            lift_anchors=0,
+            expansions=1,
+            candidate_slack=0,
+            candidate_limit=1,
+            parent_diverse_beam=False,
+            radix_fallbacks=False,
+            target_orders=("ascending",),
+            puzzle_beams=(1,),
+            puzzle_timeout=2,
+            workers=2,
+        )
+        barrier = threading.Barrier(2)
+
+        def native_result(command, *, input, **kwargs):
+            puzzle_id = input.split()[0]
+            barrier.wait(timeout=1)
+            return subprocess.CompletedProcess(
+                command,
+                0,
+                f"{puzzle_id}|1|+:0:0:1\n",
+                "",
+            )
+
+        with (
+            patch("scripts.run_native_beam_pilot.load_puzzles", return_value=puzzles),
+            patch("scripts.run_native_beam_pilot.read_submission", return_value=baseline),
+            patch("scripts.run_native_beam_pilot.validate_submission", return_value=(2, 4)),
+            patch("scripts.run_native_beam_pilot.compile_solver"),
+            patch("scripts.run_native_beam_pilot.subprocess.run", side_effect=native_result),
+            patch("scripts.run_native_beam_pilot.write_submission") as write_submission,
+        ):
+            run_pilot(args)
+
+        expected = [
+            (puzzle.puzzle_id, [Instruction("+", 0, 0, 1)])
+            for puzzle in puzzles
+        ]
+        self.assertEqual(write_submission.call_args.args[1], expected)
 
 
 class CostProfileSampleTests(unittest.TestCase):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 import random
 import subprocess
@@ -124,6 +125,27 @@ def compile_solver() -> None:
         raise RuntimeError(f"Native solver compilation failed:\n{result.stderr}")
     if result.stderr.strip():
         print(result.stderr.strip())
+
+
+def run_native_search(
+    command: list[str],
+    puzzle,
+    target_order: str,
+    puzzle_beam: int,
+    timeout: float,
+) -> subprocess.CompletedProcess[str] | None:
+    """Run one independent puzzle search, returning None on timeout."""
+    try:
+        return subprocess.run(
+            [*command, "--puzzle-beam", str(puzzle_beam)],
+            input=encode_puzzle(puzzle, target_order) + "\n",
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return None
 
 
 def parse_native_output(output: str) -> dict[str, list[Instruction]]:
@@ -259,47 +281,52 @@ def run_pilot(args: argparse.Namespace) -> None:
     selected = dict(baseline)
     selected_order = {puzzle.puzzle_id: "baseline" for puzzle in sample}
     by_id = {puzzle.puzzle_id: puzzle for puzzle in sample}
-    for target_order in args.target_orders:
-        for puzzle_beam in args.puzzle_beams:
-            candidates = {}
-            for puzzle in sample:
-                start = time.perf_counter()
-                try:
-                    result = subprocess.run(
-                        [*command, "--puzzle-beam", str(puzzle_beam)],
-                        input=encode_puzzle(puzzle, target_order) + "\n",
-                        check=False,
-                        capture_output=True,
-                        text=True,
-                        timeout=args.puzzle_timeout,
-                    )
-                except subprocess.TimeoutExpired:
-                    elapsed += time.perf_counter() - start
-                    print(
-                        f"TIMEOUT puzzle={puzzle.puzzle_id} order={target_order} "
-                        f"beam={puzzle_beam} seconds={args.puzzle_timeout}; retaining baseline",
-                        flush=True,
-                    )
-                    continue
-                elapsed += time.perf_counter() - start
-                if args.trace and result.stderr.strip():
-                    print(result.stderr.strip(), flush=True)
-                if result.returncode:
-                    print(
-                        f"SEARCH_FAILURE puzzle={puzzle.puzzle_id} order={target_order} "
-                        f"beam={puzzle_beam}; retaining baseline; {result.stderr.strip()}",
-                        flush=True,
-                    )
-                    continue
-                parsed = parse_native_output(result.stdout)
-                if set(parsed) != {puzzle.puzzle_id}:
-                    print(
-                        f"INVALID_NATIVE_OUTPUT puzzle={puzzle.puzzle_id} "
-                        f"order={target_order} beam={puzzle_beam}; retaining baseline",
-                        flush=True,
-                    )
-                    continue
-                candidates.update(parsed)
+    workers = getattr(args, "workers", 1)
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for target_order in args.target_orders:
+            for puzzle_beam in args.puzzle_beams:
+                candidates = {}
+                combo_started = time.perf_counter()
+                futures = {
+                    executor.submit(
+                        run_native_search,
+                        command,
+                        puzzle,
+                        target_order,
+                        puzzle_beam,
+                        args.puzzle_timeout,
+                    ): puzzle
+                    for puzzle in sample
+                }
+                for future in as_completed(futures):
+                    puzzle = futures[future]
+                    result = future.result()
+                    if result is None:
+                        print(
+                            f"TIMEOUT puzzle={puzzle.puzzle_id} order={target_order} "
+                            f"beam={puzzle_beam} seconds={args.puzzle_timeout}; retaining baseline",
+                            flush=True,
+                        )
+                        continue
+                    if args.trace and result.stderr.strip():
+                        print(result.stderr.strip(), flush=True)
+                    if result.returncode:
+                        print(
+                            f"SEARCH_FAILURE puzzle={puzzle.puzzle_id} order={target_order} "
+                            f"beam={puzzle_beam}; retaining baseline; {result.stderr.strip()}",
+                            flush=True,
+                        )
+                        continue
+                    parsed = parse_native_output(result.stdout)
+                    if set(parsed) != {puzzle.puzzle_id}:
+                        print(
+                            f"INVALID_NATIVE_OUTPUT puzzle={puzzle.puzzle_id} "
+                            f"order={target_order} beam={puzzle_beam}; retaining baseline",
+                            flush=True,
+                        )
+                        continue
+                    candidates.update(parsed)
+                elapsed += time.perf_counter() - combo_started
 
             order_wins = 0
             order_score_delta = 0
@@ -398,6 +425,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--candidate-slack", type=int, default=2)
     parser.add_argument("--candidate-limit", type=int, default=8)
     parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Maximum number of independent puzzle searches to run concurrently",
+    )
+    parser.add_argument(
         "--trace",
         action="store_true",
         help="Print native per-target beam diagnostics to stderr",
@@ -421,6 +454,8 @@ def parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if min(args.hard_count, args.width, args.depth, args.seeds, args.anchors, args.expansions) < 1:
         parser.error("all search limits and the hard sample size must be positive")
+    if args.workers < 1:
+        parser.error("workers must be positive")
     if args.puzzle_timeout <= 0:
         parser.error("puzzle timeout must be positive")
     if args.hard_offset < 0 or args.random_count < 0:

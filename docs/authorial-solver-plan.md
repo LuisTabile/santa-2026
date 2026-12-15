@@ -48,6 +48,7 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 - A new shared target-difference operator reduced it by 10 more instructions across seven puzzles, reaching 235,500. The complete candidate passed validation across all 1,000 puzzles.
 - Three native-beam follow-ups saved 7, 8, and 1 instructions, reaching **235,484**; full replay validation passed all 1,000 puzzles. Their artifact suffixes (`seed20261215`, `seed20261216`, and `seed20261224`) are random-search seeds, not execution dates; these runs are recorded here under their December 15 execution/commit date.
 - Shared-DAG cone cost accounting and nine high-budget native-beam batches saved another 443 instructions, reaching **235,041**. The final candidate replayed all 1,000 puzzles successfully. Seeds `20261235`–`20261243` are deterministic search seeds, not dates.
+- Parallel native-search pilots and focused follow-ups saved 17 more instructions, reaching **235,024**. This remained 110,182 above the reference; seeds `20261244`–`20261248` are deterministic search seeds.
 - Ten-second MILP, residual-32 route, input-profile, short multi-order, random schedule, and positional-radix fallback ablations found no gains on the scored samples. A wider random native sample and an oversized anchor search exceeded their practical CPU budgets and were stopped without accepting candidates.
 - The complete test suite passed 118 tests. See the experiment sections below for configurations and reproduction commands.
 
@@ -119,7 +120,7 @@ Seed `20261235` selected four hard puzzles and four random puzzles. Seeds
 | 20261242 | 235,183 → 235,103 | 80 | `scored_0273` 323→287; `scored_0587` 232→188 |
 | 20261243 | 235,103 → **235,041** | 62 | Five puzzles improved, including `scored_0618` 160→123 and `scored_0256` 122→105 |
 
-The final 1,000-row candidate passed independent exact replay at **235,041**
+The 1,000-row candidate passed independent exact replay at **235,041**
 instructions, 110,199 above the 124,842 reference. The full Python test suite
 passed 118 tests, and all four native Rust tests passed. The objective remains
 open. CSV artifacts remain local under ignored `artifacts/` and are not
@@ -131,6 +132,45 @@ and changing the output path, hard offset, random count, and seed. For example:
 ```powershell
 python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-beam-cost-cone-seed20261242.csv --output artifacts/authorial-native-beam-cost-cone-seed20261243.csv --seed 20261243 --hard-count 1 --hard-offset 36 --random-count 7 --width 256 --depth 8 --seeds 256 --anchors 512 --lift-anchors 0 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 8 --parent-diverse-beam --puzzle-timeout 60
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-cost-cone-seed20261243.csv
+```
+
+## Evaluated experiment: parallel native-search coverage
+
+The native pilot previously launched one independent puzzle subprocess at a
+time. An optional `--workers` setting now runs separate puzzle searches
+concurrently; its default remains one worker. Each result is still independently
+parsed, simulated, and accepted only when strictly shorter than the incumbent.
+Timeouts and failed searches retain the fallback program. A barrier-based test
+confirms two independent puzzle processes can overlap, and the full suite passed
+119 tests after this change.
+
+The high-budget winner retry used width 512, depth 10, 512 seeds, 1,024 anchors,
+five million expansions, candidate slack 5, candidate limit 32, both ascending
+and descending target order, puzzle beams 8 and 16, and a 30-second timeout.
+All eight puzzle/configuration combinations timed out or retained their
+incumbents; the candidate stayed at 235,032.
+
+| Seed | Sample and configuration | Candidate instructions | Result |
+|---:|---|---:|---|
+| 20261244 | One hard + seven random; standard high-budget settings | 235,041 → 235,041 | No strict wins |
+| 20261245 | One hard + seven random; standard high-budget settings | 235,041 → 235,032 | Saved 9 (`scored_0895` −6, `scored_0717` −3) |
+| 20261246 | Two prior winners; wider search and four order/beam combinations | 235,032 → 235,032 | Eight timed-out searches, no gain |
+| 20261247 | One hard + 31 random; 8 workers, 20-second timeout | 235,032 → 235,027 | Saved 5 (`scored_0910` 44→39) |
+| 20261248 | One hard + 47 random; 12 workers, 30-second timeout | 235,032 → 235,029 | Saved 3 (`scored_0019` 32→29) |
+
+The seed-20261248 broad CSV was generated from the older 235,032 input. To
+preserve the best checkpoint monotonically, that one-puzzle improvement was
+rerun against the 235,027 candidate. The rebased, independently validated
+output reached **235,024**. Thus the best candidate saves 17 instructions from
+235,041 and remains 110,182 above the 124,842 reference. The broad parallel
+pilot completed 48 cases in about 120 seconds of wall time; 47 searches timed
+out without affecting the incumbent.
+
+Reproduce the strict improvement on top of the best candidate with:
+
+```powershell
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-beam-parallel-seed20261247.csv --output artifacts/authorial-native-beam-parallel-seed20261248-rebased.csv --seed 20261248 --hard-count 1 --hard-offset 56 --random-count 0 --include-id scored_0019 --width 256 --depth 8 --seeds 256 --anchors 512 --lift-anchors 0 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 8 --parent-diverse-beam --puzzle-timeout 30 --workers 1
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-parallel-seed20261248-rebased.csv
 ```
 
 Reproduce the final one-instruction improvement with:

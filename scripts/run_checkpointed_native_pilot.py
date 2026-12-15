@@ -3,19 +3,29 @@
 from __future__ import annotations
 
 import argparse
+import random
 import subprocess
 import time
 from pathlib import Path
 
-from run_native_beam_pilot import (
-    EXECUTABLE_PATH,
-    PUZZLES_PATH,
-    compile_solver,
-    encode_puzzle,
-    parse_native_output,
-    read_submission,
-    select_sample,
-)
+if __package__:
+    from .run_native_beam_pilot import (
+        EXECUTABLE_PATH,
+        PUZZLES_PATH,
+        compile_solver,
+        encode_puzzle,
+        parse_native_output,
+        read_submission,
+    )
+else:
+    from run_native_beam_pilot import (
+        EXECUTABLE_PATH,
+        PUZZLES_PATH,
+        compile_solver,
+        encode_puzzle,
+        parse_native_output,
+        read_submission,
+    )
 from santa_elf.models import Instruction
 from santa_elf.optimizer import DeadCodeEliminator, ValueDagCompactor
 from santa_elf.simulator import simulate
@@ -29,7 +39,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=20261277)
     parser.add_argument("--hard-count", type=int, default=1)
+    parser.add_argument("--hard-offset", type=int, default=0)
     parser.add_argument("--random-count", type=int, default=23)
+    parser.add_argument("--target-order", default="ascending")
     parser.add_argument("--width", type=int, default=32)
     parser.add_argument("--depth", type=int, default=6)
     parser.add_argument("--seeds", type=int, default=192)
@@ -51,9 +63,40 @@ def parse_args() -> argparse.Namespace:
         args.puzzle_beam,
     ) < 1:
         parser.error("search limits must be positive")
-    if args.random_count < 0 or args.timeout <= 0:
+    if args.hard_offset < 0 or args.random_count < 0 or args.timeout <= 0:
         parser.error("random count must be nonnegative and timeout must be positive")
+    valid_order = args.target_order in {
+        "ascending",
+        "descending",
+        "balanced-radix-cost",
+    } or (
+        args.target_order.startswith("random-")
+        and args.target_order.removeprefix("random-").lstrip("-").isdigit()
+    )
+    if not valid_order:
+        parser.error(
+            "target order must be ascending, descending, balanced-radix-cost, "
+            "or random-<integer-seed>"
+        )
     return args
+
+
+def select_checkpointed_sample(
+    puzzles,
+    baseline,
+    *,
+    seed: int,
+    hard_count: int,
+    hard_offset: int,
+    random_count: int,
+):
+    """Select a deterministic ranked hard slice and seeded random cases."""
+    ranked = sorted(puzzles, key=lambda puzzle: len(baseline[puzzle.puzzle_id]), reverse=True)
+    hard = ranked[hard_offset : hard_offset + hard_count]
+    selected_ids = {puzzle.puzzle_id for puzzle in hard}
+    remaining = [puzzle for puzzle in puzzles if puzzle.puzzle_id not in selected_ids]
+    random.Random(seed).shuffle(remaining)
+    return hard + remaining[:random_count]
 
 
 def run() -> None:
@@ -67,11 +110,12 @@ def run() -> None:
         raise ValueError("Baseline IDs do not match the scored puzzle set")
     _, baseline_score = validate_submission(puzzles, args.baseline)
     selected: dict[str, list[Instruction]] = dict(baseline)
-    sample = select_sample(
+    sample = select_checkpointed_sample(
         puzzles,
         baseline,
         seed=args.seed,
         hard_count=args.hard_count,
+        hard_offset=args.hard_offset,
         random_count=args.random_count,
     )
 
@@ -98,7 +142,7 @@ def run() -> None:
         try:
             result = subprocess.run(
                 command,
-                input=encode_puzzle(puzzle, "ascending") + "\n",
+                input=encode_puzzle(puzzle, args.target_order) + "\n",
                 check=False,
                 capture_output=True,
                 text=True,

@@ -149,6 +149,13 @@ def run_pilot(args: argparse.Namespace) -> None:
         random_count=args.random_count,
     )
     selected = dict(baseline)
+    if output_path.resolve() == baseline_path.resolve():
+        raise ValueError("Output path must differ from the baseline path")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    write_submission(
+        output_path,
+        [(puzzle.puzzle_id, selected[puzzle.puzzle_id]) for puzzle in puzzles],
+    )
     start = time.perf_counter()
     jobs = [
         (
@@ -172,9 +179,14 @@ def run_pilot(args: argparse.Namespace) -> None:
             puzzle_id, candidate, candidate_size, baseline_size = future.result()
             if candidate_size < baseline_size:
                 selected[puzzle_id] = candidate
+            write_submission(
+                output_path,
+                [(puzzle.puzzle_id, selected[puzzle.puzzle_id]) for puzzle in puzzles],
+            )
             print(
                 f"completed={completed}/{len(sample)} puzzle={puzzle_id} "
-                f"baseline={baseline_size} candidate={candidate_size}",
+                f"baseline={baseline_size} candidate={candidate_size} "
+                f"checkpoint={output_path}",
                 flush=True,
             )
 

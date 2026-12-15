@@ -3,6 +3,7 @@
 import unittest
 
 from santa_elf.models import Puzzle
+from scripts.run_checkpointed_native_pilot import select_checkpointed_sample
 from scripts.run_native_beam_pilot import encode_puzzle
 
 
@@ -31,6 +32,41 @@ class NativePilotEncodingTests(unittest.TestCase):
     def test_unknown_target_order_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "Unsupported target order"):
             encode_puzzle(self.puzzle, "randomized")
+
+
+class CheckpointedSampleTests(unittest.TestCase):
+    """Ensure hard-slice and random sample selection are reproducible."""
+
+    def setUp(self) -> None:
+        self.puzzles = tuple(
+            Puzzle(f"puzzle_{index}", (2, 3), (5, 7), 100)
+            for index in range(8)
+        )
+        self.baseline = {
+            puzzle.puzzle_id: [None] * (100 - index)
+            for index, puzzle in enumerate(self.puzzles)
+        }
+
+    def test_hard_offset_selects_requested_ranked_slice(self) -> None:
+        selected = select_checkpointed_sample(
+            self.puzzles,
+            self.baseline,
+            seed=10,
+            hard_count=2,
+            hard_offset=3,
+            random_count=0,
+        )
+
+        self.assertEqual([puzzle.puzzle_id for puzzle in selected], ["puzzle_3", "puzzle_4"])
+
+    def test_random_sample_is_deterministic_and_disjoint(self) -> None:
+        kwargs = dict(seed=41, hard_count=2, hard_offset=1, random_count=4)
+        first = select_checkpointed_sample(self.puzzles, self.baseline, **kwargs)
+        second = select_checkpointed_sample(self.puzzles, self.baseline, **kwargs)
+        selected_ids = [puzzle.puzzle_id for puzzle in first]
+
+        self.assertEqual(selected_ids, [puzzle.puzzle_id for puzzle in second])
+        self.assertEqual(len(selected_ids), len(set(selected_ids)))
 
 
 if __name__ == "__main__":

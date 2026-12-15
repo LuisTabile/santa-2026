@@ -155,6 +155,22 @@ Run one reproducible batch from a validated authorial baseline with `python scri
 
 The graph optimizer can also construct a missing helper from two observed values, then use that helper in one final target operation. The first scored attempt used all observed values as anchors on 12 costliest puzzles; it was stopped after several minutes without completing a case. A bounded version ranks values by producer fanout and DAG depth, always retaining starting and target values, and limits helper generation to a configurable anchor count. A one-puzzle pilot with 32 anchors and four producer alternatives still took 140.42 seconds and did not improve the 542-instruction incumbent for `scored_0744`. It therefore has no score gain to report and is not used as a default solver pass. The controls are exposed as `--two-step-anchor-limit` and `--producer-search-limit`; their default values preserve a small bounded search. Synthetic validity and bound checks pass in the unit suite.
 
+The most recent full graph-union run used 33 locally generated authorial programs as alternate value-DAG sources, combined with the existing 241,782-instruction incumbent. It tested all 1,000 scored puzzles in seeded shuffled order with the greedy graph selector, two-step target recipes, and bounded internal rewrites (256 anchors, 16 producers, producer search limit 4). It improved 450 puzzles and saved 4,346 instructions, producing a fully validated candidate of **237,436**. The final local command was:
+
+```bash
+python scripts/run_authorial_candidate_graph_pilot.py \
+  --baseline artifacts/authorial-graph-recombination-pilot-seed20261282.csv \
+  --output artifacts/authorial-graph-recombination-shuffled-full-seed20261284.csv \
+  --hard-count 1 --hard-offset 0 --random-count 999 --workers 8 \
+  --strategy greedy --two-step --internal-rewrites \
+  --internal-anchor-limit 256 --internal-producer-limit 16 \
+  --producer-search-limit 4
+python -m santa_elf validate data/puzzles.csv \
+  artifacts/authorial-graph-recombination-shuffled-full-seed20261284.csv
+```
+
+The output is checkpointed after every completed puzzle and retains the incumbent unless a strict shorter candidate passes replay. No public programs or rows are read. The authorial target remains open: 237,436 is 112,594 instructions above the 124,842 reference.
+
 ## Evaluated experiment: two-product sum routes
 
 A separate target-only miner searched for identities combining two products and a signed residual, then synthesized any required helpers from puzzle inputs and used the incumbent as a fallback graph. Although this is a broader arithmetic representation than a single product route, the costliest-puzzle pilot found eligible routes on only two of the 20 selected cases and produced no shorter program. It was not scaled to a full pass. This is a negative pilot result, not evidence that the whole route family cannot help.

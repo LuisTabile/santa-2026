@@ -10,13 +10,13 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **235,500 instructions** across all 1,000 scored puzzles. It is fully replay-validated. The full MILP graph-union sweep saved 147 instructions from the preceding 235,657 checkpoint; the shared target-difference search saved 10 more across seven puzzles. Follow-up searches found no gains in a 24-puzzle ten-second MILP sample or a 40-puzzle residual-32 route sample. It remains **110,658 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **235,484 instructions** across all 1,000 scored puzzles. It is fully replay-validated. The full MILP graph-union sweep and shared target-difference search reached 235,500; three native-beam follow-ups saved 7, 8, and 1 more instructions. It remains **110,642 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
 ### Authorial experiment results
 
-The table highlights experiments that changed a fully validated 1,000-puzzle candidate. Historical results retain their documented sequence, but their exact measurement dates are not available in the repository records. Dated rows use the recorded experiment day. Daily project sections below follow the commit history; the linked research plan documents methods and reproduction.
+The table highlights experiments that changed a fully validated 1,000-puzzle candidate. Historical results retain their documented sequence, but their exact measurement dates are not available in the repository records. For the latest runs, December 15 is the documented execution and commit date; the `20261215`, `20261216`, and `20261224` suffixes identify search seeds, not experiment dates. The dated work log below follows the repository commit history, which currently contains commits from December 9 through December 15, 2026. The linked research plan documents methods and reproduction.
 | Recorded | Experiment | Instructions | Saved | Details |
 |---|---|---:|---:|---|
 | Historical | Radix bases and factorization | 270,788 → 268,704 | 2,084 | [Method and reproduction](docs/authorial-solver-plan.md#radix-bases-and-factorization) |
@@ -41,8 +41,9 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Historical | Follow-up graph recombination | 235,659 → 235,658 | 1 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-graph-recombination) |
 | Dec 15, 2026 | Full MILP graph-union sweep | 235,657 → 235,510 | 147 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-full-milp-graph-union-sweep) |
 | Dec 15, 2026 | Shared target differences | 235,510 → **235,500** | 10 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-target-differences) |
-| Dec 15, 2026 | Native beam continuation, round 1 | 235,500 → 235,493 | 7 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-fresh-native-beam-continuation) |
-| Dec 15, 2026 | Native beam continuation, round 2 | 235,493 → **235,485** | 8 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-fresh-native-beam-continuation) |
+| Dec 15, 2026 (seed 20261215) | Native beam continuation, round 1 | 235,500 → 235,493 | 7 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-fresh-native-beam-continuation) |
+| Dec 15, 2026 (seed 20261216) | Native beam continuation, round 2 | 235,493 → **235,485** | 8 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-fresh-native-beam-continuation) |
+| Dec 15, 2026 (seed 20261224) | Descending-order winner follow-up | 235,485 → **235,484** | 1 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-fresh-native-beam-continuation) |
 
 ### Verified public portfolio merge
 
@@ -58,28 +59,27 @@ Some Kaggle datasets cited by recent notebooks returned HTTP 403 through KaggleH
 
 ### Project work (December 9, 2026)
 
-The project began with its independently implemented solver and submission validator. It introduced shared arithmetic chains, randomized solver validation, signed-digit target construction, and the first Kaggle submission. The public frontier audit and the verified 124,842 public score are described above; this score uses credited public portfolios and is separate from the authorial results in the table.
+The project began with its independently implemented solver and submission validator. It introduced shared arithmetic chains, randomized solver validation, signed-digit target construction, and the first Kaggle submission. The public frontier audit and verified 124,842 public score are described above; that portfolio score is separate from the authorial results in the table. See the [December 9 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-09&until=2026-12-10).
 
 ### Project work (December 10, 2026)
 
-Work focused on adaptive radix synthesis, reusable constants, exact factor-aware construction, dead-code pruning, seeded search, and target ordering. These changes established the first series of authorial solver improvements. Commit history records the day’s implementation and benchmark updates.
+Work focused on adaptive and balanced radix synthesis, reusable constant bases, factor-aware construction, dead-code pruning, seeded search, and target scheduling. See the [December 10 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-10&until=2026-12-11).
 
 ### Project work (December 11, 2026)
 
-The solver added dynamic target schedules, shared target-producer cones, and broader expression-derived factor search. The repository also clarified the distinction between public-portfolio and authorial scores. See the [commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-11&until=2026-12-12) for the day’s changes.
+The solver added dynamic target schedules, shared target-producer cones, persistent expression search, and broader expression-derived factor search. The repository also clarified the separation between authorial and public-portfolio scores. See the [December 11 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-11&until=2026-12-12).
 
 ### Project work (December 12, 2026)
 
-Work expanded radix search through base 256, reverse-expression anchors, expression-valued offsets, and value-DAG compaction. Search workers were parallelized and tuned; checkpoint documentation records the progress and limits of the offset experiments. See the [commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-12&until=2026-12-13).
+Work expanded radix search through base 256, added reverse-expression anchors and expression-valued offsets, and introduced value-DAG compaction with parallel scored search. Checkpoint documentation records the progress and limits of the offset experiments. See the [December 12 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-12&until=2026-12-13).
 
 ### Project work (December 13, 2026)
 
-The solver added value-DAG producer rewrites, two-step helper recipes, bounded native beam search, MILP candidate-graph unions, approximate-product routes, and shared internal rewrites. Experiments also recorded stopped or neutral runs, with bounded search limits adjusted for practical execution. See the [experiment table](#authorial-experiment-results) for full-candidate score milestones and the [commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-13&until=2026-12-14) for the daily implementation record.
+The solver added pressure-aware DAG scheduling, producer rewrites, two-step target recipes, bounded native beam search, and MILP candidate-graph unions. Later experiments compared approximate-product routes, internal rewrites, and bounded follow-up searches, recording completed, neutral, and stopped runs. See the [December 13 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-13&until=2026-12-14).
 
 ### Project work (December 14, 2026)
 
-Native beam-search batches, target-order follow-ups, shared scaled differences, and checkpointed native search produced successive authorial improvements. Parent-diverse search and graph recombination then brought the candidate to 235,658 instructions. See the experiment table above for measured score-changing runs and the [commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-14&until=2026-12-15).
-
+Native-search batches and follow-ups, shared scaled differences, and checkpointed search improved the authorial candidate. Parent-diverse search and graph recombination further reduced the score. See the experiment table for dated full-candidate results and the [December 14 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-14&until=2026-12-15).
 ### Project work (December 15, 2026)
 
-The full MILP graph-union sweep and shared target-difference search brought the authorial candidate to 235,500. Two fresh native-beam batches then saved 7 and 8 instructions, reaching **235,485**, replay-validated across all 1,000 puzzles. The earlier 24-puzzle ten-second MILP and 40-puzzle residual-32 route samples found no gains. Details and reproduction steps are linked in the table above and [research plan](docs/authorial-solver-plan.md).
+The full MILP graph-union sweep and shared target-difference search brought the authorial candidate to 235,500. Three native-beam follow-ups then saved 7, 8, and 1 instructions, reaching **235,484**, replay-validated across all 1,000 puzzles. Several order, profile, and multi-target ablations found no additional gains. Details and reproduction steps are linked in the table above and [research plan](docs/authorial-solver-plan.md).

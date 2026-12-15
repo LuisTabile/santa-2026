@@ -46,10 +46,11 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 
 - A full MILP graph-union sweep reduced the validated authorial candidate from 235,657 to 235,510 instructions, saving 147.
 - A new shared target-difference operator reduced it by 10 more instructions across seven puzzles, reaching 235,500. The complete candidate passed validation across all 1,000 puzzles.
-- A 24-puzzle MILP run with a ten-second limit found no improvements. The residual-32/top-four shared-difference follow-up tested 40 cases and found no wins; its complete fallback-preserving CSV validated at 235,500. Wider residual pilots produced large candidate sets and were stopped before a full sweep.
+- Three native-beam follow-ups saved 7, 8, and 1 instructions, reaching **235,484**; full replay validation passed all 1,000 puzzles. Their artifact suffixes (`seed20261215`, `seed20261216`, and `seed20261224`) are random-search seeds, not execution dates; these runs are recorded here under their December 15 execution/commit date.
+- Ten-second MILP, residual-32 route, input-profile, and short multi-order ablations found no gains. A wider random native sample exceeded its practical CPU budget and was stopped without accepting a candidate.
 - The complete test suite passed 115 tests. See the experiment sections below for configurations and reproduction commands.
 
-Add a new dated subsection here for each subsequent day's work. Keep each score and experiment under the date on which it was measured.
+The commit history available for this project currently spans December 9–15, 2026, with commits on every date in that interval. No December 16 or later commits are present in this checkout. Add a new dated subsection for each later workday when it is recorded, and keep each score under the date it was actually measured. Search seed values in artifact names must not be used as dates.
 
 ## Competition model
 
@@ -82,6 +83,18 @@ python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-freshco
 python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-freshcost-pilot-seed20261215.csv --output artifacts/authorial-native-freshcost-pilot-seed20261216.csv --seed 20261216 --hard-count 4 --hard-offset 4 --random-count 4 --width 256 --depth 8 --seeds 256 --anchors 512 --expansions 1000000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 8 --parent-diverse-beam --puzzle-timeout 180
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-freshcost-pilot-seed20261216.csv
 ```
+
+### Follow-up beam ablations
+
+Two rounds of four hard and four seeded-random puzzles saved 15 instructions at 235,485. A descending-order beam-4 follow-up on three winners and one hard control saved one more instruction on `scored_0911`, taking the complete validated candidate to **235,484**. A dependency-aware greedy target order, six order/beam combinations, and a restricted independent-target profile produced no additional gains. A larger random run and a high-budget winner retry were stopped after individual solver processes consumed their CPU budget without completing; their partial results did not alter the retained candidate. Only locally generated programs were used.
+
+Reproduce the final one-instruction improvement with:
+
+```powershell
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-freshcost-pilot-seed20261216.csv --output artifacts/authorial-native-winner-ablation-seed20261224.csv --seed 20261224 --hard-count 1 --hard-offset 999 --random-count 0 --include-id scored_0737 --include-id scored_0911 --include-id scored_0495 --width 128 --depth 8 --seeds 192 --anchors 384 --expansions 500000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending,descending --puzzle-beams 4 --parent-diverse-beam --puzzle-timeout 60
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-winner-ablation-seed20261224.csv
+```
+
 ## Evaluated experiment: shared target differences
 
 The new route miner takes a pair of required targets as pivots and proposes

@@ -48,9 +48,9 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 - A new shared target-difference operator reduced it by 10 more instructions across seven puzzles, reaching 235,500. The complete candidate passed validation across all 1,000 puzzles.
 - Three native-beam follow-ups saved 7, 8, and 1 instructions, reaching **235,484**; full replay validation passed all 1,000 puzzles. Their artifact suffixes (`seed20261215`, `seed20261216`, and `seed20261224`) are random-search seeds, not execution dates; these runs are recorded here under their December 15 execution/commit date.
 - Shared-DAG cone cost accounting and nine high-budget native-beam batches saved another 443 instructions, reaching **235,041**. The final candidate replayed all 1,000 puzzles successfully. Seeds `20261235`–`20261243` are deterministic search seeds, not dates.
-- Parallel native-search pilots and focused follow-ups saved 17 more instructions, reaching **235,024**. This remained 110,182 above the reference; seeds `20261244`–`20261248` are deterministic search seeds.
+- Parallel native-search pilots and focused follow-ups saved 17 more instructions, reaching 235,024. Checkpointed parallel follow-ups then saved 54 instructions, reaching **234,970**. This remains 110,128 above the reference; seeds are deterministic search seeds, not dates.
 - Ten-second MILP, residual-32 route, input-profile, short multi-order, random schedule, and positional-radix fallback ablations found no gains on the scored samples. A wider random native sample and an oversized anchor search exceeded their practical CPU budgets and were stopped without accepting candidates.
-- The complete test suite passed 118 tests. See the experiment sections below for configurations and reproduction commands.
+- The Python test suite and native Rust tests passed. See the experiment sections below for configurations and reproduction commands.
 
 The commit history available for this project currently spans December 9–15, 2026, with commits on every date in that interval. No December 16 or later commits are present in this checkout. Add a new dated subsection for each later workday when it is recorded, and keep each score under the date it was actually measured. Search seed values in artifact names must not be used as dates.
 
@@ -165,6 +165,30 @@ output reached **235,024**. Thus the best candidate saves 17 instructions from
 235,041 and remains 110,182 above the 124,842 reference. The broad parallel
 pilot completed 48 cases in about 120 seconds of wall time; 47 searches timed
 out without affecting the incumbent.
+
+## Evaluated experiment: checkpointed parallel native search
+
+The native solver can periodically compile complete fallback programs for the
+unfinished target suffix. The Python runner evaluates every emitted checkpoint
+even if that search later times out, replay-validates it, and retains only
+strict improvements. The final unterminated output fragment from a killed
+process is ignored; complete checkpoint lines remain subject to strict parsing
+and exact replay.
+
+| Seed | Sample and configuration | Candidate instructions | Result |
+|---:|---|---:|---|
+| 20261249 | Eight broad cases; 8 workers, 15-second timeout, checkpoint every 2 targets | 235,018 → 235,018 | No gains |
+| 20261250 | One targeted hard puzzle; 60-second timeout, checkpoint every 8 targets | 235,018 → 235,018 | No gains |
+| 20261253 | One hard + 15 random; 12 workers, 60-second timeout, checkpoint every 8 targets | 235,018 → 235,004 | Saved 14 across two puzzles |
+| 20261254 | One hard + 15 random; same checkpointed configuration | 235,004 → 234,970 | Saved 34; independently replay-validated |
+
+The seed-20261254 artifact was independently validated with
+`python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-checkpoint-parallel-seed20261254.csv`:
+all 1,000 programs passed, totaling **234,970 instructions**. This is 110,128
+above the 124,842 reference. The CSV artifacts are generated locally and are
+excluded from Git. The timeout checkpoint parser has regression coverage for
+preserving complete lines while rejecting a truncated final line in strict
+mode.
 
 Reproduce the strict improvement on top of the best candidate with:
 

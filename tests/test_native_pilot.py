@@ -1,4 +1,6 @@
 from argparse import Namespace
+from contextlib import redirect_stdout
+from io import StringIO
 import subprocess
 import threading
 import unittest
@@ -16,6 +18,7 @@ from scripts.run_group_rebuild_pilot import (
 from scripts.run_native_beam_pilot import (
     dependency_greedy_order,
     encode_puzzle,
+    parse_native_output,
     run_pilot,
     select_cost_profile_sample,
     select_sample,
@@ -66,6 +69,38 @@ class NativePilotEncodingTests(unittest.TestCase):
         encoded_targets = tuple(map(int, encoded[target_start : target_start + target_count]))
 
         self.assertEqual(encoded_targets, dependency_greedy_order(puzzle))
+
+
+class NativeCheckpointOutputTests(unittest.TestCase):
+    """Keep the shortest full candidate emitted before native search ends."""
+
+    def test_parser_retains_the_shortest_checkpoint_for_each_puzzle(self) -> None:
+        output = "\n".join(
+            (
+                "checkpoint|3|+:0:0:1;+:1:1:2;+:2:2:3",
+                "other|1|+:0:0:1",
+                "checkpoint|2|+:0:0:1;+:1:1:2",
+                "checkpoint|4|+:0:0:1;+:1:1:2;+:2:2:3;+:3:3:4",
+            )
+        )
+
+        programs = parse_native_output(output)
+
+        self.assertEqual(len(programs["checkpoint"]), 2)
+        self.assertEqual(len(programs["other"]), 1)
+
+    def test_parser_can_discard_only_an_unterminated_timeout_tail(self) -> None:
+        complete = "checkpoint|2|+:0:0:1;+:1:1:2\n"
+        truncated = complete + "checkpoint|3|+:0:0:1;+:1:1"
+
+        programs = parse_native_output(
+            truncated,
+            allow_truncated_trailing_line=True,
+        )
+
+        self.assertEqual(len(programs["checkpoint"]), 2)
+        with self.assertRaises(ValueError):
+            parse_native_output(truncated)
 
 
 class CheckpointedSampleTests(unittest.TestCase):
@@ -140,8 +175,13 @@ class NativePilotTimeoutTests(unittest.TestCase):
 
         from santa_elf.models import Instruction
 
-        puzzle = Puzzle("fixture", (2,), (3,), 100)
-        baseline = {"fixture": [Instruction("+", 0, 0, 0)]}
+        puzzle = Puzzle("fixture", (2,), (4,), 100)
+        baseline = {
+            "fixture": [
+                Instruction("+", 0, 0, 1),
+                Instruction("+", 0, 0, 1),
+            ]
+        }
         args = Namespace(
             baseline=Path("baseline.csv"),
             output=Path("candidate.csv"),
@@ -166,6 +206,7 @@ class NativePilotTimeoutTests(unittest.TestCase):
             puzzle_beams=(1,),
             puzzle_timeout=0.01,
             workers=1,
+            checkpoint_interval=1,
         )
 
         with (
@@ -173,12 +214,22 @@ class NativePilotTimeoutTests(unittest.TestCase):
             patch("scripts.run_native_beam_pilot.read_submission", return_value=baseline),
             patch("scripts.run_native_beam_pilot.validate_submission", return_value=(1, 1)),
             patch("scripts.run_native_beam_pilot.compile_solver"),
-            patch("scripts.run_native_beam_pilot.subprocess.run", side_effect=subprocess.TimeoutExpired("native", 0.01)),
+            patch(
+                "scripts.run_native_beam_pilot.subprocess.run",
+                side_effect=subprocess.TimeoutExpired(
+                    "native",
+                    0.01,
+                    output=b"fixture|1|+:0:0:1\n",
+                ),
+            ),
             patch("scripts.run_native_beam_pilot.write_submission") as write_submission,
         ):
             run_pilot(args)
 
-        self.assertEqual(write_submission.call_args.args[1], [("fixture", baseline["fixture"])])
+        self.assertEqual(
+            write_submission.call_args.args[1],
+            [("fixture", [Instruction("+", 0, 0, 1)])],
+        )
 
 
 class NativePilotConcurrencyTests(unittest.TestCase):
@@ -190,11 +241,11 @@ class NativePilotConcurrencyTests(unittest.TestCase):
             Puzzle("fixture_b", (2,), (4,), 100),
         )
         baseline = {
-            puzzle.puzzle_id: [
+            "fixture_a": [
                 Instruction("+", 0, 0, 1),
                 Instruction("+", 0, 0, 1),
-            ]
-            for puzzle in puzzles
+            ],
+            "fixture_b": [Instruction("+", 0, 0, 1)],
         }
         args = Namespace(
             baseline=None,
@@ -216,12 +267,12 @@ class NativePilotConcurrencyTests(unittest.TestCase):
             candidate_limit=1,
             parent_diverse_beam=False,
             radix_fallbacks=False,
-            target_orders=("ascending",),
+            target_orders=("ascending", "descending"),
             puzzle_beams=(1,),
             puzzle_timeout=2,
-            workers=2,
+            workers=4,
         )
-        barrier = threading.Barrier(2)
+        barrier = threading.Barrier(4)
 
         def native_result(command, *, input, **kwargs):
             puzzle_id = input.split()[0]
@@ -233,13 +284,15 @@ class NativePilotConcurrencyTests(unittest.TestCase):
                 "",
             )
 
+        output = StringIO()
         with (
             patch("scripts.run_native_beam_pilot.load_puzzles", return_value=puzzles),
             patch("scripts.run_native_beam_pilot.read_submission", return_value=baseline),
-            patch("scripts.run_native_beam_pilot.validate_submission", return_value=(2, 4)),
+            patch("scripts.run_native_beam_pilot.validate_submission", return_value=(2, 3)),
             patch("scripts.run_native_beam_pilot.compile_solver"),
             patch("scripts.run_native_beam_pilot.subprocess.run", side_effect=native_result),
             patch("scripts.run_native_beam_pilot.write_submission") as write_submission,
+            redirect_stdout(output),
         ):
             run_pilot(args)
 
@@ -248,6 +301,8 @@ class NativePilotConcurrencyTests(unittest.TestCase):
             for puzzle in puzzles
         ]
         self.assertEqual(write_submission.call_args.args[1], expected)
+        self.assertIn("fixture_a: baseline=2 selected=1 order=ascending/beam1", output.getvalue())
+        self.assertIn("fixture_b: baseline=1 selected=1 order=baseline", output.getvalue())
 
 
 class CostProfileSampleTests(unittest.TestCase):

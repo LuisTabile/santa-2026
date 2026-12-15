@@ -4,7 +4,7 @@
 //! and independently replays every returned register program.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, Write};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum Operator {
@@ -453,6 +453,7 @@ struct SearchConfig {
     candidate_slack: u16,
     candidate_limit: usize,
     puzzle_beam_width: usize,
+    checkpoint_interval: usize,
     parent_diverse_beam: bool,
     radix_fallbacks: bool,
     trace: bool,
@@ -1159,6 +1160,14 @@ impl PuzzleSolver {
             if states.is_empty() {
                 break;
             }
+            if self.config.checkpoint_interval > 0
+                && (target_index + 1) % self.config.checkpoint_interval == 0
+                && !remaining_targets.is_empty()
+            {
+                if let Some(checkpoint) = best_checkpoint_program(&states, remaining_targets) {
+                    write_native_program(&self.id, &checkpoint);
+                }
+            }
         }
 
         if let Some(winner) = states
@@ -1443,6 +1452,62 @@ impl PuzzleSolver {
     }
 }
 
+fn best_checkpoint_program(
+    states: &[PuzzleSolver],
+    remaining_targets: &[i64],
+) -> Option<Vec<[String; 4]>> {
+    states
+        .iter()
+        .take(4)
+        .flat_map(|state| {
+            [None, Some(16_i64), Some(32), Some(64), Some(128), Some(256)]
+                .into_iter()
+                .filter_map(|radix| state.complete_with_suffix(remaining_targets, radix))
+        })
+        .min_by_key(Vec::len)
+}
+
+impl PuzzleSolver {
+    fn complete_with_suffix(
+        &self,
+        remaining_targets: &[i64],
+        radix: Option<i64>,
+    ) -> Option<Vec<[String; 4]>> {
+        let mut completed = self.clone();
+        for &target in remaining_targets {
+            let root = if let Some(&existing) = completed.dag.by_value.get(&target) {
+                existing
+            } else {
+                let one = completed.dag.by_value[&1];
+                match radix {
+                    Some(base) => completed
+                        .dag
+                        .ensure_radix(target, base, one, completed.limit),
+                    None => completed.dag.ensure_binary(target, one, completed.limit),
+                }
+            };
+            completed.dag.activate_cone(root, &mut completed.active);
+            completed.target_nodes.push(root);
+        }
+        completed.compile()
+    }
+}
+
+fn write_native_program(id: &str, program: &[[String; 4]]) {
+    print!("{}|{}|", id, program.len());
+    for (index, instruction) in program.iter().enumerate() {
+        if index > 0 {
+            print!(";");
+        }
+        print!(
+            "{}:{}:{}:{}",
+            instruction[0], instruction[1], instruction[2], instruction[3]
+        );
+    }
+    println!();
+    io::stdout().flush().expect("native program output flush failed");
+}
+
 fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
     let mut config = SearchConfig {
         beam_width: 32,
@@ -1454,6 +1519,7 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
         candidate_slack: 2,
         candidate_limit: 8,
         puzzle_beam_width: 1,
+        checkpoint_interval: 0,
         parent_diverse_beam: false,
         radix_fallbacks: false,
         trace: false,
@@ -1476,6 +1542,7 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
             "--candidate-slack" => config.candidate_slack = value.min(u16::MAX as usize) as u16,
             "--candidate-limit" => config.candidate_limit = value.max(1),
             "--puzzle-beam" => config.puzzle_beam_width = value.max(1),
+            "--checkpoint-interval" => config.checkpoint_interval = value,
             "--parent-diverse-beam" => config.parent_diverse_beam = value != 0,
             "--radix-fallbacks" => config.radix_fallbacks = value != 0,
             "--trace" => config.trace = value != 0,
@@ -1565,14 +1632,7 @@ fn main() {
             }
         };
         let program = puzzle.solve();
-        print!("{}|{}|", puzzle.id, program.len());
-        for (index, instruction) in program.iter().enumerate() {
-            if index > 0 {
-                print!(";");
-            }
-            print!("{}:{}:{}:{}", instruction[0], instruction[1], instruction[2], instruction[3]);
-        }
-        println!();
+        write_native_program(&puzzle.id, &program);
     }
 }
 
@@ -1653,6 +1713,7 @@ mod tests {
                 candidate_slack: 2,
                 candidate_limit: 8,
                 puzzle_beam_width: 1,
+                checkpoint_interval: 0,
                 parent_diverse_beam: false,
                 radix_fallbacks: false,
                 trace: false,

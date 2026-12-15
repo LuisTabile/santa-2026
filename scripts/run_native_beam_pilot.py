@@ -133,34 +133,67 @@ def run_native_search(
     target_order: str,
     puzzle_beam: int,
     timeout: float,
-) -> subprocess.CompletedProcess[str] | None:
-    """Run one independent puzzle search, returning None on timeout."""
+) -> tuple[subprocess.CompletedProcess[str], bool]:
+    """Run one search, retaining any flushed checkpoint output on timeout."""
+    search_command = [*command, "--puzzle-beam", str(puzzle_beam)]
     try:
-        return subprocess.run(
-            [*command, "--puzzle-beam", str(puzzle_beam)],
+        result = subprocess.run(
+            search_command,
             input=encode_puzzle(puzzle, target_order) + "\n",
             check=False,
             capture_output=True,
             text=True,
             timeout=timeout,
         )
-    except subprocess.TimeoutExpired:
-        return None
+        return result, False
+    except subprocess.TimeoutExpired as error:
+        def decode_output(output: str | bytes | None) -> str:
+            if output is None:
+                return ""
+            if isinstance(output, bytes):
+                return output.decode("utf-8", errors="replace")
+            return output
+
+        partial_stdout = decode_output(error.stdout or error.output)
+        partial_stderr = decode_output(error.stderr)
+        return subprocess.CompletedProcess(
+            search_command,
+            -1,
+            partial_stdout,
+            partial_stderr,
+        ), True
 
 
-def parse_native_output(output: str) -> dict[str, list[Instruction]]:
+def parse_native_output(
+    output: str,
+    *,
+    allow_truncated_trailing_line: bool = False,
+) -> dict[str, list[Instruction]]:
     """Parse native programs into the same instruction type used by replay."""
     programs: dict[str, list[Instruction]] = {}
-    for line in output.splitlines():
+    lines = output.splitlines(keepends=True)
+    for index, raw_line in enumerate(lines):
+        line_is_complete = raw_line.endswith(("\n", "\r"))
+        if (
+            allow_truncated_trailing_line
+            and index == len(lines) - 1
+            and not line_is_complete
+        ):
+            break
+        line = raw_line.strip()
+        if not line:
+            continue
         puzzle_id, count, encoded = line.split("|", maxsplit=2)
         instructions = []
         if encoded:
             for item in encoded.split(";"):
                 operator, left, right, destination = item.split(":")
                 instructions.append(Instruction(operator, int(left), int(right), int(destination)))
-        if len(instructions) != int(count) or puzzle_id in programs:
-            raise ValueError(f"Malformed or duplicate native result for {puzzle_id}")
-        programs[puzzle_id] = instructions
+        if len(instructions) != int(count):
+            raise ValueError(f"Malformed native result for {puzzle_id}")
+        incumbent = programs.get(puzzle_id)
+        if incumbent is None or len(instructions) < len(incumbent):
+            programs[puzzle_id] = instructions
     return programs
 
 
@@ -277,81 +310,95 @@ def run_pilot(args: argparse.Namespace) -> None:
         command.extend(["--radix-fallbacks", "1"])
     if args.trace:
         command.extend(["--trace", "1"])
+    checkpoint_interval = getattr(args, "checkpoint_interval", 0)
+    if checkpoint_interval > 0:
+        command.extend(["--checkpoint-interval", str(checkpoint_interval)])
     elapsed = 0.0
     selected = dict(baseline)
     selected_order = {puzzle.puzzle_id: "baseline" for puzzle in sample}
+    selected_rank = {
+        puzzle.puzzle_id: (len(baseline[puzzle.puzzle_id]), -1)
+        for puzzle in sample
+    }
     by_id = {puzzle.puzzle_id: puzzle for puzzle in sample}
+    combinations = [
+        (target_order, puzzle_beam)
+        for target_order in args.target_orders
+        for puzzle_beam in args.puzzle_beams
+    ]
+    combination_stats = {index: [0, 0] for index in range(len(combinations))}
+    sample_started = time.perf_counter()
     workers = getattr(args, "workers", 1)
     with ThreadPoolExecutor(max_workers=workers) as executor:
-        for target_order in args.target_orders:
-            for puzzle_beam in args.puzzle_beams:
-                candidates = {}
-                combo_started = time.perf_counter()
-                futures = {
-                    executor.submit(
-                        run_native_search,
-                        command,
-                        puzzle,
-                        target_order,
-                        puzzle_beam,
-                        args.puzzle_timeout,
-                    ): puzzle
-                    for puzzle in sample
-                }
-                for future in as_completed(futures):
-                    puzzle = futures[future]
-                    result = future.result()
-                    if result is None:
-                        print(
-                            f"TIMEOUT puzzle={puzzle.puzzle_id} order={target_order} "
-                            f"beam={puzzle_beam} seconds={args.puzzle_timeout}; retaining baseline",
-                            flush=True,
-                        )
-                        continue
-                    if args.trace and result.stderr.strip():
-                        print(result.stderr.strip(), flush=True)
-                    if result.returncode:
-                        print(
-                            f"SEARCH_FAILURE puzzle={puzzle.puzzle_id} order={target_order} "
-                            f"beam={puzzle_beam}; retaining baseline; {result.stderr.strip()}",
-                            flush=True,
-                        )
-                        continue
-                    parsed = parse_native_output(result.stdout)
-                    if set(parsed) != {puzzle.puzzle_id}:
-                        print(
-                            f"INVALID_NATIVE_OUTPUT puzzle={puzzle.puzzle_id} "
-                            f"order={target_order} beam={puzzle_beam}; retaining baseline",
-                            flush=True,
-                        )
-                        continue
-                    candidates.update(parsed)
-                elapsed += time.perf_counter() - combo_started
-
-            order_wins = 0
-            order_score_delta = 0
-            for puzzle_id, raw_candidate in candidates.items():
-                puzzle = by_id[puzzle_id]
-                candidate = raw_candidate
-                if len(candidate) <= len(baseline[puzzle_id]) * 1.25:
-                    candidate = DeadCodeEliminator.optimize(puzzle, candidate, strategy="greedy-cone")
-                    candidate = ValueDagCompactor.optimize(
-                        puzzle,
-                        candidate,
-                        search_two_step_target_recipes=True,
-                    )
-                simulate(puzzle, candidate)
-                order_score_delta += len(candidate) - len(baseline[puzzle_id])
-                if len(candidate) < len(baseline[puzzle_id]):
-                    order_wins += 1
-                if len(candidate) < len(selected[puzzle_id]):
-                    selected[puzzle_id] = candidate
-                    selected_order[puzzle_id] = f"{target_order}/beam{puzzle_beam}"
-            print(
-                f"ORDER={target_order} beam={puzzle_beam} baseline_delta={order_score_delta} "
-                f"strict_wins={order_wins} sample={len(sample)}",
-                flush=True,
+        futures = {
+            executor.submit(
+                run_native_search,
+                command,
+                puzzle,
+                target_order,
+                puzzle_beam,
+                args.puzzle_timeout,
+            ): (puzzle, combination_index, target_order, puzzle_beam)
+            for puzzle in sample
+            for combination_index, (target_order, puzzle_beam) in enumerate(combinations)
+        }
+        for future in as_completed(futures):
+            puzzle, combination_index, target_order, puzzle_beam = futures[future]
+            result, timed_out = future.result()
+            if timed_out:
+                print(
+                    f"TIMEOUT puzzle={puzzle.puzzle_id} order={target_order} "
+                    f"beam={puzzle_beam} seconds={args.puzzle_timeout}; checking emitted checkpoints",
+                    flush=True,
+                )
+            if args.trace and result.stderr.strip():
+                print(result.stderr.strip(), flush=True)
+            if result.returncode and not timed_out:
+                print(
+                    f"SEARCH_FAILURE puzzle={puzzle.puzzle_id} order={target_order} "
+                    f"beam={puzzle_beam}; retaining baseline; {result.stderr.strip()}",
+                    flush=True,
+                )
+                continue
+            parsed = parse_native_output(
+                result.stdout,
+                allow_truncated_trailing_line=timed_out,
             )
+            if set(parsed) != {puzzle.puzzle_id}:
+                print(
+                    f"INVALID_NATIVE_OUTPUT puzzle={puzzle.puzzle_id} "
+                    f"order={target_order} beam={puzzle_beam}; retaining baseline",
+                    flush=True,
+                )
+                continue
+
+            candidate = parsed[puzzle.puzzle_id]
+            if len(candidate) <= len(baseline[puzzle.puzzle_id]) * 1.25:
+                candidate = DeadCodeEliminator.optimize(puzzle, candidate, strategy="greedy-cone")
+                candidate = ValueDagCompactor.optimize(
+                    puzzle,
+                    candidate,
+                    search_two_step_target_recipes=True,
+                )
+            simulate(puzzle, candidate)
+            baseline_size = len(baseline[puzzle.puzzle_id])
+            combination_stats[combination_index][0] += len(candidate) - baseline_size
+            combination_stats[combination_index][1] += len(candidate) < baseline_size
+
+            candidate_rank = (len(candidate), combination_index)
+            if candidate_rank < selected_rank[puzzle.puzzle_id]:
+                selected[puzzle.puzzle_id] = candidate
+                selected_order[puzzle.puzzle_id] = f"{target_order}/beam{puzzle_beam}"
+                selected_rank[puzzle.puzzle_id] = candidate_rank
+    elapsed = time.perf_counter() - sample_started
+
+    for combination_index, (target_order, puzzle_beam) in enumerate(combinations):
+        order_score_delta, order_wins = combination_stats[combination_index]
+        print(
+            f"ORDER={target_order} beam={puzzle_beam} baseline_delta={order_score_delta} "
+            f"strict_wins={order_wins} sample={len(sample)}",
+            flush=True,
+        )
 
     for puzzle in sample:
         incumbent_size = len(baseline[puzzle.puzzle_id])
@@ -431,6 +478,12 @@ def parse_args() -> argparse.Namespace:
         help="Maximum number of independent puzzle searches to run concurrently",
     )
     parser.add_argument(
+        "--checkpoint-interval",
+        type=int,
+        default=0,
+        help="Emit a complete binary-suffix candidate after every N completed targets",
+    )
+    parser.add_argument(
         "--trace",
         action="store_true",
         help="Print native per-target beam diagnostics to stderr",
@@ -456,6 +509,8 @@ def parse_args() -> argparse.Namespace:
         parser.error("all search limits and the hard sample size must be positive")
     if args.workers < 1:
         parser.error("workers must be positive")
+    if args.checkpoint_interval < 0:
+        parser.error("checkpoint interval cannot be negative")
     if args.puzzle_timeout <= 0:
         parser.error("puzzle timeout must be positive")
     if args.hard_offset < 0 or args.random_count < 0:

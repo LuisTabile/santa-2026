@@ -101,6 +101,14 @@ class NativeBeamTests(unittest.TestCase):
             result = simulate(puzzle, programs[puzzle.puzzle_id])
             self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
 
+    def test_native_checkpoints_cover_the_unfinished_target_suffix(self) -> None:
+        puzzle = Puzzle("checkpoint", (2, 3), (5, 7, 11, 13, 17, 19), 100)
+        program = self.solve([puzzle], checkpoint_interval=1)[puzzle.puzzle_id]
+
+        result = simulate(puzzle, program)
+
+        self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
+
     def test_parent_diverse_beam_preserves_exact_target_coverage(self) -> None:
         puzzles = [
             Puzzle("diverse_addition", (3,), (1, 2, 5, 8), 100),
@@ -156,6 +164,7 @@ class NativeBeamTests(unittest.TestCase):
         puzzle_beam: int = 1,
         parent_diverse: bool = False,
         radix_fallbacks: bool = False,
+        checkpoint_interval: int = 0,
     ) -> dict[str, list[Instruction]]:
         """Run the solver with conservative limits and parse every response."""
         lines = []
@@ -183,6 +192,8 @@ class NativeBeamTests(unittest.TestCase):
             command.extend(["--parent-diverse-beam", "1"])
         if radix_fallbacks:
             command.extend(["--radix-fallbacks", "1"])
+        if checkpoint_interval:
+            command.extend(["--checkpoint-interval", str(checkpoint_interval)])
         result = subprocess.run(
             command,
             input="\n".join(lines) + "\n",
@@ -202,7 +213,9 @@ class NativeBeamTests(unittest.TestCase):
                         Instruction(operator, int(left), int(right), int(destination))
                     )
             self.assertEqual(len(instructions), int(raw_count))
-            programs[puzzle_id] = instructions
+            current = programs.get(puzzle_id)
+            if current is None or len(instructions) < len(current):
+                programs[puzzle_id] = instructions
         return programs
 
 

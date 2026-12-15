@@ -42,6 +42,130 @@ class ProductSumRoute:
     residual: int
 
 
+@dataclass(frozen=True, slots=True)
+class ScaledDifferenceRoute:
+    """Represent a target using a scaled difference between two other values."""
+
+    target: int
+    anchor: int
+    left: int
+    right: int
+    scale: int
+    direction: int
+    residual: int
+
+
+def discover_scaled_difference_routes(
+    puzzle: Puzzle,
+    *,
+    residual_limit: int = 16,
+    scale_limit: int = 1024,
+    routes_per_target: int = 4,
+) -> tuple[ScaledDifferenceRoute, ...]:
+    """Find bounded identities ``target = anchor +/- scale * (left - right) + residual``.
+
+    The miner uses only starting values and puzzle targets. It ranks routes by
+    their local operation count and the estimated cost of constructing scale
+    and residual constants; graph selection later accounts for actual sharing.
+    """
+    if residual_limit < 0 or scale_limit < 1 or routes_per_target < 1:
+        raise ValueError("Search limits must be positive, except residual_limit may be zero")
+
+    starts = set(puzzle.starting_values)
+    values = sorted(starts.union(puzzle.targets))
+    known = starts.union(puzzle.targets)
+    pairs = [
+        (left, right, left - right)
+        for index, left in enumerate(values)
+        for right in values[:index]
+        if left > right
+    ]
+    routes_by_target: dict[
+        int, list[tuple[tuple[int, ...], ScaledDifferenceRoute]]
+    ] = defaultdict(list)
+
+    for target in puzzle.targets:
+        if target in starts:
+            continue
+        for anchor in values:
+            if anchor == target:
+                continue
+            distance = abs(target - anchor)
+            for left, right, difference in pairs:
+                if target in (left, right):
+                    continue
+                nearest = max(1, (distance + difference // 2) // difference)
+                for scale in range(
+                    max(1, nearest - 1),
+                    min(scale_limit, nearest + 1) + 1,
+                ):
+                    scaled_difference = scale * difference
+                    if scaled_difference > puzzle.value_limit:
+                        continue
+                    for direction in (-1, 1):
+                        expected = anchor + direction * scaled_difference
+                        if not 1 <= expected <= puzzle.value_limit:
+                            continue
+                        residual = target - expected
+                        if abs(residual) > residual_limit:
+                            continue
+                        route = ScaledDifferenceRoute(
+                            target,
+                            anchor,
+                            left,
+                            right,
+                            scale,
+                            direction,
+                            residual,
+                        )
+                        operation_cost = (
+                            int(difference not in known)
+                            + int(scale != 1 and scaled_difference not in known)
+                            + int(expected not in known)
+                            + int(residual != 0)
+                        )
+                        helper_cost = sum(
+                            value.bit_length()
+                            for value in (scale, abs(residual))
+                            if value > 1 and value not in known
+                        )
+                        rank = (
+                            operation_cost + helper_cost,
+                            abs(residual),
+                            scale,
+                            difference,
+                            anchor,
+                            left,
+                            right,
+                            direction,
+                        )
+                        routes_by_target[target].append((rank, route))
+
+    selected: list[ScaledDifferenceRoute] = []
+    for candidates in routes_by_target.values():
+        unique = {route: rank for rank, route in candidates}
+        selected.extend(
+            route
+            for route, _ in sorted(unique.items(), key=lambda item: (item[1], item[0]))[
+                :routes_per_target
+            ]
+        )
+    return tuple(
+        sorted(
+            selected,
+            key=lambda route: (
+                route.target,
+                route.scale,
+                route.residual,
+                route.anchor,
+                route.left,
+                route.right,
+                route.direction,
+            ),
+        )
+    )
+
+
 def discover_product_routes(
     puzzle: Puzzle,
     *,
@@ -291,6 +415,118 @@ def synthesize_product_candidate(
         original_result,
         False,
     )
+
+
+def synthesize_scaled_difference_candidate(
+    puzzle: Puzzle,
+    incumbent: Iterable[Instruction],
+    routes: Iterable[ScaledDifferenceRoute],
+) -> list[Instruction]:
+    """Add target-derived scaled-difference recipes and select a valid DAG."""
+    incumbent_program = list(incumbent)
+    routes = tuple(routes)
+    if not routes:
+        return incumbent_program
+    original_result = simulate(puzzle, incumbent_program)
+
+    known_values = set(puzzle.starting_values).union(puzzle.targets)
+    helper_values = {
+        value
+        for route in routes
+        for value in (route.scale, abs(route.residual))
+        if value > 0 and value not in known_values
+    }
+    source_programs = [incumbent_program]
+    for value in sorted(helper_values):
+        helper_puzzle = Puzzle(
+            f"{puzzle.puzzle_id}-difference-{value}",
+            puzzle.starting_values,
+            (value,),
+            puzzle.value_limit,
+            puzzle.registers,
+        )
+        helper_program = BinaryConstructionSolver().solve(
+            helper_puzzle,
+            use_shallow=False,
+        )
+        simulate(helper_puzzle, helper_program)
+        source_programs.append(helper_program)
+
+    nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+        puzzle,
+        source_programs,
+    )
+
+    def ensure_node(value: int, producer: _ValueProducer) -> int:
+        node_id = value_to_node.get(value)
+        if node_id is not None:
+            if nodes[node_id].operator is not None:
+                options = producers.setdefault(node_id, [])
+                if producer not in options:
+                    options.append(producer)
+            return node_id
+        node_id = len(nodes)
+        nodes.append(_ValueNode(value, producer.operator, producer.left, producer.right))
+        value_to_node[value] = node_id
+        producers[node_id] = [producer]
+        return node_id
+
+    for route in routes:
+        left_node = value_to_node[route.left]
+        right_node = value_to_node[route.right]
+        difference = route.left - route.right
+        difference_node = ensure_node(
+            difference,
+            _ValueProducer("-", left_node, right_node),
+        )
+        scaled_difference = route.scale * difference
+        if route.scale == 1:
+            scaled_node = difference_node
+        else:
+            scaled_node = ensure_node(
+                scaled_difference,
+                _ValueProducer("*", difference_node, value_to_node[route.scale]),
+            )
+
+        expected = route.target - route.residual
+        anchor_node = value_to_node[route.anchor]
+        expected_node = ensure_node(
+            expected,
+            _ValueProducer(
+                "+" if route.direction > 0 else "-",
+                anchor_node,
+                scaled_node,
+            ),
+        )
+        target_node = value_to_node[route.target]
+        target_producer = _ValueProducer(
+            "+" if route.residual > 0 else "-",
+            expected_node,
+            value_to_node[abs(route.residual)] if route.residual else expected_node,
+        )
+        if route.residual == 0:
+            target_producer = _ValueProducer(
+                "+" if route.direction > 0 else "-",
+                anchor_node,
+                scaled_node,
+            )
+        options = producers.setdefault(target_node, [])
+        if target_producer in options:
+            options.remove(target_producer)
+        options.insert(1 if options else 0, target_producer)
+
+    candidate = ValueDagCompactor._optimize_candidate_graph(
+        puzzle,
+        nodes,
+        value_to_node,
+        producers,
+        incumbent_program,
+        original_result,
+        False,
+        producer_search_limit=min(8, max(4, len(routes))),
+    )
+    simulate(puzzle, candidate)
+    return candidate if len(candidate) < len(incumbent_program) else incumbent_program
 
 
 def discover_product_sum_routes(

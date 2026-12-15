@@ -16,6 +16,42 @@ Each puzzle is a bounded straight-line program problem with 48 mutable registers
 - Recent competition writeups describe value-set exploration, local cone rebuilds, portfolio unions, and solver-driven recombination. This project will implement its own search and synthesis pipeline rather than copy public programs or submit a merged portfolio.
 - Recent public Kaggle experiments also report gains from backward frontier search and dictionaries of short expressions. These motivate bounded reverse search and reusable small constants here; this repository does not import their program rows or implementation code. See the [backward frontier rewrite notebook](https://www.kaggle.com/code/avazaku/elf-calc-backward-frontier-rewrite) and the [wider dictionary notebook](https://www.kaggle.com/code/konbu17/santa-2026-wider-dictionary-portfolio-163k).
 
+## Evaluated experiment: shared scaled differences
+
+The research phase identified a useful multi-output pattern: one target can
+sometimes be expressed from three other puzzle values as
+`anchor +/- scale * (left - right) + residual`. Public method notes describe
+searching for such scaled differences across four targets; that observation
+motivated this first-party route miner. This implementation was written for
+this repository, uses only starting values, targets, and its local authorial
+incumbent, and does not import public code or program rows. See the high-level
+[published method notes](https://github.com/Hansen0223/Santa_2026/blob/main/generative/NOTICE.md).
+
+`discover_scaled_difference_routes` ranks a bounded number of exact routes per
+target by local operation and helper costs. `synthesize_scaled_difference_candidate`
+adds their producer alternatives to the existing value DAG, synthesizes missing
+small constants from puzzle starts, and lets the cycle-aware graph selector
+compile legal 48-register programs. The runner validates candidates during
+search, keeps only strict per-puzzle gains, and replays the full final CSV.
+
+A first eight-puzzle sample saved three instructions across two puzzles. The
+full pass then used residual limit 16, scale limit 1,024, and two retained
+routes per target over all 1,000 scored puzzles. It considered 10,248 routes,
+improved 106 programs, and saved 226 instructions in 2,880.48 seconds. Starting
+from the fully validated 242,438 candidate, the output passed independent
+validation at **242,212** instructions, 117,370 above the 124,842 target. The
+pass is reproducible with:
+
+```powershell
+python scripts/run_scaled_difference_pilot.py --baseline artifacts/authorial-scaled-difference-seed20261273.csv --output artifacts/authorial-scaled-difference-full-seed20261274.csv --hard-count 1000 --random-count 0 --seed 20261274 --residual-limit 16 --scale-limit 1024 --routes-per-target 2
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-scaled-difference-full-seed20261274.csv
+```
+
+The full 100-test suite passes. This is a verified gain, but the remaining gap
+shows that isolated multi-target rewrites and repeated native pilots are not
+enough to meet the authorial objective; a stronger shared-graph search is
+needed.
+
 ## Evaluated experiment: shared approximate-product routes
 
 A public progress report noted recurring target structure around shared square and product values. That observation motivated a new input-only search operator; no public implementation or candidate rows were used. See [Hansen0223's progress notes](https://github.com/Hansen0223/Santa_2026/blob/main/PROGRESS.md). The local miner proposes approximate square-root hubs, quotient-derived partners, and target identities of the form `k * a * b + r`, with a bounded signed residual `r`. It builds any missing hub, multiplier, and residual using the repository's binary constructor, adds the new products to a locally generated value DAG, and chooses producers with the existing MILP optimizer plus deterministic greedy fallback. Every selected program is replayed and accepted only when strictly shorter than its incumbent.

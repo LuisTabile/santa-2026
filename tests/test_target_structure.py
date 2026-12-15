@@ -9,10 +9,13 @@ from santa_elf.simulator import simulate
 from santa_elf.target_structure import (
     ProductRoute,
     ProductSumRoute,
+    ScaledDifferenceRoute,
     discover_product_routes,
     discover_product_sum_routes,
+    discover_scaled_difference_routes,
     synthesize_product_candidate,
     synthesize_product_sum_candidate,
+    synthesize_scaled_difference_candidate,
 )
 
 
@@ -50,7 +53,6 @@ class ProductRouteTests(unittest.TestCase):
         replay = simulate(puzzle, candidate)
         self.assertEqual(replay.covered_targets, frozenset(puzzle.targets))
         self.assertLessEqual(len(candidate), len(baseline))
-
     def test_internal_rewrites_add_alternative_shared_value_producers(self) -> None:
         puzzle = Puzzle("internal_rewrite", (1, 3, 4, 6), (42,), 100)
         program = [
@@ -119,6 +121,75 @@ class ProductRouteTests(unittest.TestCase):
         replay = simulate(puzzle, candidate)
         self.assertEqual(replay.covered_targets, frozenset(puzzle.targets))
         self.assertLessEqual(len(candidate), len(baseline))
+
+
+class ScaledDifferenceRouteTests(unittest.TestCase):
+    """Check multi-target difference identities and graph-level synthesis."""
+
+    def test_discovery_finds_scaled_difference_across_targets(self) -> None:
+        puzzle = Puzzle(
+            "scaled_difference",
+            (2, 3, 10),
+            (60_000, 90_000, 100_000, 190_000),
+            1_000_000,
+        )
+
+        routes = discover_scaled_difference_routes(
+            puzzle,
+            residual_limit=0,
+            scale_limit=8,
+            routes_per_target=16,
+        )
+
+        self.assertIn(
+            ScaledDifferenceRoute(190_000, 100_000, 90_000, 60_000, 3, 1, 0),
+            routes,
+        )
+        for route in routes:
+            self.assertEqual(
+                route.target,
+                route.anchor
+                + route.direction * route.scale * (route.left - route.right)
+                + route.residual,
+            )
+
+    def test_synthesis_uses_target_dependencies_and_never_regresses(self) -> None:
+        puzzle = Puzzle(
+            "scaled_difference",
+            (2, 3, 10),
+            (60_000, 90_000, 100_000, 190_000),
+            1_000_000,
+        )
+        baseline = BinaryConstructionSolver().solve(puzzle, use_shallow=False)
+        route = ScaledDifferenceRoute(190_000, 100_000, 90_000, 60_000, 3, 1, 0)
+
+        candidate = synthesize_scaled_difference_candidate(puzzle, baseline, (route,))
+
+        replay = simulate(puzzle, candidate)
+        self.assertEqual(replay.covered_targets, frozenset(puzzle.targets))
+        self.assertLess(len(candidate), len(baseline))
+
+    def test_synthesis_handles_negative_direction_and_signed_residual(self) -> None:
+        puzzle = Puzzle(
+            "scaled_difference_negative",
+            (1, 2, 3),
+            (10_001, 60_000, 90_000, 100_000),
+            1_000_000,
+        )
+        baseline = BinaryConstructionSolver().solve(puzzle, use_shallow=False)
+        route = ScaledDifferenceRoute(10_001, 100_000, 90_000, 60_000, 3, -1, 1)
+
+        candidate = synthesize_scaled_difference_candidate(puzzle, baseline, (route,))
+
+        replay = simulate(puzzle, candidate)
+        self.assertEqual(replay.covered_targets, frozenset(puzzle.targets))
+        self.assertLessEqual(len(candidate), len(baseline))
+
+    def test_route_limits_are_validated(self) -> None:
+        puzzle = Puzzle("invalid_scaled_difference", (2,), (10,), 100)
+
+        with self.assertRaisesRegex(ValueError, "Search limits"):
+            discover_scaled_difference_routes(puzzle, scale_limit=0)
 
 
 if __name__ == "__main__":

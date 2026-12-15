@@ -25,8 +25,9 @@ Build a reproducible, rule-compliant solver for Kaggle's Santa 2026 — The Elf 
 
 ## Verification evidence
 
-- 71 tests pass with `python -m unittest discover -s tests -q` (latest complete run: 414.0 seconds); the three new target-reuse tests also pass independently after the final validation changes.
-- The latest independently generated candidate is `artifacts/authorial-native-beam-bounded-seed20261272.csv`: 242,441 instructions across all 1,000 scored puzzles, fully replay-validated and 117,599 above the 124,842 reference. It does not use public solution rows; reaching a lower score remains open.
+- 100 tests pass with `python -m unittest discover -s tests -q` (latest complete run: 487.994 seconds), including route discovery and signed scaled-difference synthesis.
+- The preceding independently generated checkpoint is `artifacts/authorial-native-beam-bounded-seed20261272.csv`: 242,441 instructions across all 1,000 scored puzzles, fully replay-validated and 117,599 above the 124,842 reference. It does not use public solution rows.
+- A new target-derived scaled-difference pass improved 106 of 1,000 programs by 226 instructions. The full candidate `artifacts/authorial-scaled-difference-full-seed20261274.csv` replay-validates at 242,212 instructions, 117,370 above the reference. The new implementation and tests are in `src/santa_elf/target_structure.py` and `tests/test_target_structure.py`; the bounded runner is `scripts/run_scaled_difference_pilot.py`.
 - A depth-3, width-32 reverse-anchor regeneration on the five costliest puzzles produced no strict improvements and kept the full validated score at 263,139. See [the authorial search plan](docs/authorial-solver-plan.md).
 - A reuse-aware dynamic target schedule produced no gains on a deterministic four-puzzle scored ablation; the best fully validated authorial result remains 263,139. See [the authorial search plan](docs/authorial-solver-plan.md).
 - The solver produced and validated programs for all 1,000 scored puzzle IDs.

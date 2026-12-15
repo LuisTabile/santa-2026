@@ -47,8 +47,8 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 - A full MILP graph-union sweep reduced the validated authorial candidate from 235,657 to 235,510 instructions, saving 147.
 - A new shared target-difference operator reduced it by 10 more instructions across seven puzzles, reaching 235,500. The complete candidate passed validation across all 1,000 puzzles.
 - Three native-beam follow-ups saved 7, 8, and 1 instructions, reaching **235,484**; full replay validation passed all 1,000 puzzles. Their artifact suffixes (`seed20261215`, `seed20261216`, and `seed20261224`) are random-search seeds, not execution dates; these runs are recorded here under their December 15 execution/commit date.
-- Ten-second MILP, residual-32 route, input-profile, and short multi-order ablations found no gains. A wider random native sample exceeded its practical CPU budget and was stopped without accepting a candidate.
-- The complete test suite passed 115 tests. See the experiment sections below for configurations and reproduction commands.
+- Ten-second MILP, residual-32 route, input-profile, short multi-order, random schedule, and positional-radix fallback ablations found no gains on the scored samples. A wider random native sample and an oversized anchor search exceeded their practical CPU budgets and were stopped without accepting candidates.
+- The complete test suite passed 118 tests. See the experiment sections below for configurations and reproduction commands.
 
 The commit history available for this project currently spans December 9–15, 2026, with commits on every date in that interval. No December 16 or later commits are present in this checkout. Add a new dated subsection for each later workday when it is recorded, and keep each score under the date it was actually measured. Search seed values in artifact names must not be used as dates.
 
@@ -93,6 +93,34 @@ Reproduce the final one-instruction improvement with:
 ```powershell
 python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-freshcost-pilot-seed20261216.csv --output artifacts/authorial-native-winner-ablation-seed20261224.csv --seed 20261224 --hard-count 1 --hard-offset 999 --random-count 0 --include-id scored_0737 --include-id scored_0911 --include-id scored_0495 --width 128 --depth 8 --seeds 192 --anchors 384 --expansions 500000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending,descending --puzzle-beams 4 --parent-diverse-beam --puzzle-timeout 60
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-winner-ablation-seed20261224.csv
+```
+
+### Evaluated experiment: positional-radix native fallback
+
+Native trace output on the five longest authorial programs showed repeated
+fallbacks when reverse search could not complete a target recipe. To test an
+independent construction route, the native solver gained an opt-in positional
+fallback for bases 16, 32, 64, 128, and 256. It shares radix prefixes and digit
+recipes in the locally built value DAG and retains the shortest compiled
+candidate. The `--lift-anchors` option also bounds the factor/remainder pair
+search independently of simple reverse transitions; zero preserves the
+original all-anchor behavior.
+
+The route passed an exact replay fixture and shortened its synthetic large
+target relative to binary construction. It did not improve the scored
+candidate: a five-hard-puzzle pilot and a stratified 20-puzzle sample both
+retained the 235,484 baseline with zero wins. Combining its raw graph with the
+baseline and trying internal producer rewrites also left the hardest case at
+542 instructions. A 512-anchor, five-million-expansion single-target search
+hit its expansion cap without finding a path, so that setting was not retained.
+The feature remains opt-in for future parents; it is not included in the
+235,484 result.
+
+Reproduce the stratified sample with:
+
+```powershell
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-winner-ablation-seed20261224.csv --output artifacts/authorial-native-radix-fallback-sample20-seed20261232.csv --seed 20261232 --hard-count 1 --hard-offset 0 --random-count 19 --width 32 --depth 6 --seeds 32 --anchors 48 --lift-anchors 12 --expansions 50000 --candidate-slack 2 --candidate-limit 8 --target-orders ascending --puzzle-beams 1 --radix-fallbacks --puzzle-timeout 15
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-radix-fallback-sample20-seed20261232.csv
 ```
 
 ## Evaluated experiment: shared target differences

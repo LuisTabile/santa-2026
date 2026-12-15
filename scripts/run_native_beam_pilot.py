@@ -35,6 +35,8 @@ def encode_puzzle(puzzle, target_order: str) -> str:
         targets = tuple(reversed(targets))
     elif target_order == "balanced-radix-cost":
         targets = tuple(sorted(targets, key=balanced_radix_cost))
+    elif target_order == "dependency-greedy":
+        targets = dependency_greedy_order(puzzle)
     elif target_order.startswith("random-"):
         try:
             seed = int(target_order.removeprefix("random-"))
@@ -70,6 +72,44 @@ def balanced_radix_cost(value: int, base: int = 32) -> tuple[int, int, int]:
         nonzero_digits += digit != 0
         digit_count += 1
     return nonzero_digits + digit_count, digit_count, value
+
+
+def _is_one_step_target(target: int, available: set[int], value_limit: int) -> bool:
+    """Check whether two available positive values can produce a target."""
+    values = sorted(available)
+    for left_index, left in enumerate(values):
+        for right in values[: left_index + 1]:
+            if left + right == target or abs(left - right) == target:
+                return True
+            if left <= value_limit // right and left * right == target:
+                return True
+            if left % right == 0 and left // right == target:
+                return True
+            if right % left == 0 and right // left == target:
+                return True
+    return False
+
+
+def dependency_greedy_order(puzzle) -> tuple[int, ...]:
+    """Prioritize targets that unlock more one-step target constructions."""
+    remaining = set(puzzle.targets).difference(puzzle.starting_values)
+    available = set(puzzle.starting_values)
+    ordered: list[int] = []
+    while remaining:
+        def unlock_score(candidate: int) -> tuple[int, tuple[int, int, int], int]:
+            sources = available | {candidate}
+            unlocked = sum(
+                target not in sources
+                and _is_one_step_target(target, sources, puzzle.value_limit)
+                for target in remaining
+            )
+            return (-unlocked, balanced_radix_cost(candidate), candidate)
+
+        selected = min(remaining, key=unlock_score)
+        ordered.append(selected)
+        available.add(selected)
+        remaining.remove(selected)
+    return tuple(ordered)
 
 
 def compile_solver() -> None:
@@ -173,7 +213,13 @@ def run_pilot(args: argparse.Namespace) -> None:
         raise ValueError("Authorial baseline IDs do not match the scored puzzle set")
     validate_submission(puzzles, baseline_path)
 
-    if args.profile == "all":
+    if args.include_id:
+        by_id = {puzzle.puzzle_id: puzzle for puzzle in puzzles}
+        missing = set(args.include_id).difference(by_id)
+        if missing:
+            raise ValueError(f"Unknown scored puzzle IDs: {sorted(missing)}")
+        sample = [by_id[puzzle_id] for puzzle_id in args.include_id]
+    elif args.profile == "all":
         sample = select_sample(
             puzzles,
             baseline,
@@ -198,12 +244,17 @@ def run_pilot(args: argparse.Namespace) -> None:
         "--depth", str(args.depth),
         "--seeds", str(args.seeds),
         "--anchors", str(args.anchors),
+        "--lift-anchors", str(args.lift_anchors),
         "--expansions", str(args.expansions),
         "--candidate-slack", str(args.candidate_slack),
         "--candidate-limit", str(args.candidate_limit),
     ]
     if args.parent_diverse_beam:
         command.extend(["--parent-diverse-beam", "1"])
+    if args.radix_fallbacks:
+        command.extend(["--radix-fallbacks", "1"])
+    if args.trace:
+        command.extend(["--trace", "1"])
     elapsed = 0.0
     selected = dict(baseline)
     selected_order = {puzzle.puzzle_id: "baseline" for puzzle in sample}
@@ -231,6 +282,8 @@ def run_pilot(args: argparse.Namespace) -> None:
                     )
                     continue
                 elapsed += time.perf_counter() - start
+                if args.trace and result.stderr.strip():
+                    print(result.stderr.strip(), flush=True)
                 if result.returncode:
                     print(
                         f"SEARCH_FAILURE puzzle={puzzle.puzzle_id} order={target_order} "
@@ -308,6 +361,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hard-offset", type=int, default=0)
     parser.add_argument("--random-count", type=int, default=10)
     parser.add_argument(
+        "--include-id",
+        action="append",
+        default=[],
+        help="Evaluate only these puzzle IDs; may be repeated",
+    )
+    parser.add_argument(
         "--profile",
         choices=("all", "all-many-targets", "independent-targets", "many-targets"),
         default="all",
@@ -317,6 +376,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--depth", type=int, default=5)
     parser.add_argument("--seeds", type=int, default=48)
     parser.add_argument("--anchors", type=int, default=96)
+    parser.add_argument(
+        "--lift-anchors",
+        type=int,
+        default=0,
+        help="Limit anchors used in quotient-lift factor/remainder pairs; 0 uses all anchors",
+    )
     parser.add_argument("--expansions", type=int, default=250_000)
     parser.add_argument(
         "--puzzle-timeout",
@@ -333,6 +398,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--candidate-slack", type=int, default=2)
     parser.add_argument("--candidate-limit", type=int, default=8)
     parser.add_argument(
+        "--trace",
+        action="store_true",
+        help="Print native per-target beam diagnostics to stderr",
+    )
+    parser.add_argument(
         "--puzzle-beams",
         type=lambda value: tuple(int(part) for part in value.split(",") if part),
         default=(1,),
@@ -343,6 +413,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Retain one best child from each parent beam state before global fill",
     )
+    parser.add_argument(
+        "--radix-fallbacks",
+        action="store_true",
+        help="Compare shared positional-radix recipes when reverse search finds no path",
+    )
     args = parser.parse_args()
     if min(args.hard_count, args.width, args.depth, args.seeds, args.anchors, args.expansions) < 1:
         parser.error("all search limits and the hard sample size must be positive")
@@ -350,7 +425,7 @@ def parse_args() -> argparse.Namespace:
         parser.error("puzzle timeout must be positive")
     if args.hard_offset < 0 or args.random_count < 0:
         parser.error("hard offset and random sample size cannot be negative")
-    supported_orders = {"ascending", "descending", "balanced-radix-cost"}
+    supported_orders = {"ascending", "descending", "balanced-radix-cost", "dependency-greedy"}
     valid_orders = all(
         order in supported_orders
         or (
@@ -361,9 +436,11 @@ def parse_args() -> argparse.Namespace:
     )
     if not args.target_orders or not valid_orders:
         parser.error(
-            "target orders must be ascending, descending, balanced-radix-cost, "
+            "target orders must be ascending, descending, balanced-radix-cost, dependency-greedy, "
             "or random-<integer-seed>"
         )
+    if args.lift_anchors < 0:
+        parser.error("lift anchor limit cannot be negative")
     if args.candidate_slack < 0 or args.candidate_limit < 1:
         parser.error("candidate slack must be nonnegative and beam limits must be positive")
     if not args.puzzle_beams or min(args.puzzle_beams) < 1:

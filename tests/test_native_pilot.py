@@ -14,6 +14,7 @@ from scripts.run_group_rebuild_pilot import (
     select_anchor_groups,
 )
 from scripts.run_native_beam_pilot import (
+    dependency_greedy_order,
     encode_puzzle,
     run_pilot,
     select_cost_profile_sample,
@@ -46,6 +47,25 @@ class NativePilotEncodingTests(unittest.TestCase):
     def test_unknown_target_order_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "Unsupported target order"):
             encode_puzzle(self.puzzle, "randomized")
+
+    def test_dependency_greedy_unlocks_targets_from_available_values(self) -> None:
+        puzzle = Puzzle("dependency", (2, 3), (5, 8, 13), 100)
+
+        order = dependency_greedy_order(puzzle)
+
+        self.assertEqual(order[0], 5)
+        self.assertEqual(set(order), set(puzzle.targets))
+        self.assertEqual(len(order), len(set(order)))
+
+    def test_dependency_order_is_emitted_by_native_input_encoder(self) -> None:
+        puzzle = Puzzle("dependency", (2, 3), (5, 8, 13), 100)
+
+        encoded = encode_puzzle(puzzle, "dependency-greedy").split()
+        target_start = 5 + len(puzzle.starting_values)
+        target_count = len(puzzle.targets)
+        encoded_targets = tuple(map(int, encoded[target_start : target_start + target_count]))
+
+        self.assertEqual(encoded_targets, dependency_greedy_order(puzzle))
 
 
 class CheckpointedSampleTests(unittest.TestCase):
@@ -129,15 +149,19 @@ class NativePilotTimeoutTests(unittest.TestCase):
             hard_count=1,
             hard_offset=0,
             random_count=0,
+            include_id=[],
+            trace=False,
             profile="all",
             width=1,
             depth=1,
             seeds=1,
             anchors=1,
+            lift_anchors=0,
             expansions=1,
             candidate_slack=0,
             candidate_limit=1,
             parent_diverse_beam=False,
+            radix_fallbacks=False,
             target_orders=("ascending",),
             puzzle_beams=(1,),
             puzzle_timeout=0.01,

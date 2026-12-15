@@ -115,6 +115,20 @@ class NativeBeamTests(unittest.TestCase):
             result = simulate(puzzle, programs[puzzle.puzzle_id])
             self.assertEqual(result.covered_targets, frozenset(puzzle.targets))
 
+    def test_radix_fallback_shortens_a_large_target_recipe(self) -> None:
+        puzzle = Puzzle(
+            "large_radix_fallback",
+            (694, 1016, 1482),
+            (136089845140298986,),
+            967142449899302072,
+        )
+
+        binary = self.solve([puzzle])[puzzle.puzzle_id]
+        radix = self.solve([puzzle], radix_fallbacks=True)[puzzle.puzzle_id]
+
+        self.assertLess(len(radix), len(binary))
+        self.assertEqual(simulate(puzzle, radix).covered_targets, frozenset(puzzle.targets))
+
     def random_puzzle(self, rng: random.Random, index: int) -> Puzzle:
         """Create targets from legal arithmetic over a deterministic seed set."""
         starts = tuple(rng.randint(2, 16) for _ in range(rng.randint(1, 4)))
@@ -141,6 +155,7 @@ class NativeBeamTests(unittest.TestCase):
         *,
         puzzle_beam: int = 1,
         parent_diverse: bool = False,
+        radix_fallbacks: bool = False,
     ) -> dict[str, list[Instruction]]:
         """Run the solver with conservative limits and parse every response."""
         lines = []
@@ -166,6 +181,8 @@ class NativeBeamTests(unittest.TestCase):
         ]
         if parent_diverse:
             command.extend(["--parent-diverse-beam", "1"])
+        if radix_fallbacks:
+            command.extend(["--radix-fallbacks", "1"])
         result = subprocess.run(
             command,
             input="\n".join(lines) + "\n",

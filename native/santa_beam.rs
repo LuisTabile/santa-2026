@@ -179,6 +179,34 @@ impl ValueDag {
         }
     }
 
+    fn ensure_radix(&mut self, value: i64, radix: i64, one: usize, limit: i64) -> usize {
+        if let Some(&node_id) = self.by_value.get(&value) {
+            return node_id;
+        }
+        let radix_node = self.ensure_binary(radix, one, limit);
+        let mut digits = Vec::new();
+        let mut remainder = value;
+        while remainder > 0 {
+            digits.push(remainder % radix);
+            remainder /= radix;
+        }
+        let mut digits = digits.into_iter().rev();
+        let leading = digits.next().expect("positive value has a leading digit");
+        let mut root = self.ensure_binary(leading, one, limit);
+        for digit in digits {
+            root = self
+                .add_operation(Operator::Multiply, root, radix_node, limit)
+                .expect("radix prefix multiplication stays within the value limit");
+            if digit > 0 {
+                let digit_node = self.ensure_binary(digit, one, limit);
+                root = self
+                    .add_operation(Operator::Add, root, digit_node, limit)
+                    .expect("radix digit addition stays within the value limit");
+            }
+        }
+        root
+    }
+
     fn initialize_basis(&mut self, starts: &[i64], limit: i64) -> Vec<usize> {
         let start_ids: Vec<usize> = starts.iter().map(|&value| self.add_start(value)).collect();
         let one = if let Some(&id) = self.by_value.get(&1) {
@@ -404,11 +432,13 @@ struct SearchConfig {
     max_depth: usize,
     seed_limit: usize,
     anchor_limit: usize,
+    lift_anchor_limit: usize,
     expansion_limit: usize,
     candidate_slack: u16,
     candidate_limit: usize,
     puzzle_beam_width: usize,
     parent_diverse_beam: bool,
+    radix_fallbacks: bool,
     trace: bool,
 }
 
@@ -655,6 +685,11 @@ fn search_target(
     let mut best_cost: Option<u16> = None;
     let mut complete_paths = Vec::new();
     let mut expansions = 0_usize;
+    let lift_anchors = if config.lift_anchor_limit == 0 {
+        anchors
+    } else {
+        &anchors[..anchors.len().min(config.lift_anchor_limit)]
+    };
 
     for _depth in 0..config.max_depth {
         let mut next_by_value: HashMap<i64, FrontierState> = HashMap::new();
@@ -688,11 +723,11 @@ fn search_target(
             }
 
             // Lift the residual through q * factor +/- remainder.
-            for factor in anchors {
+            for factor in lift_anchors {
                 if factor.value <= 1 {
                     continue;
                 }
-                for remainder in anchors {
+                for remainder in lift_anchors {
                     if remainder.value <= 0 || remainder.value >= state.value {
                         continue;
                     }
@@ -758,6 +793,23 @@ fn search_target(
         if frontier.is_empty() || expansions > config.expansion_limit {
             break;
         }
+    }
+    if config.trace {
+        let radix_anchors = [
+            2_i64, 4, 8, 16, 32, 64, 128, 256, 512, 1_024, 4_096, 65_536,
+        ]
+        .into_iter()
+        .filter(|value| anchors.iter().any(|anchor| anchor.value == *value))
+        .count();
+        eprintln!(
+            "TRACE_SEARCH target={} anchors={} lift_anchors={} expansions={} radix_anchors={} paths={}",
+            target,
+            anchors.len(),
+            lift_anchors.len(),
+            expansions,
+            radix_anchors,
+            complete_paths.len(),
+        );
     }
     complete_paths.sort_by_key(|candidate| {
         (
@@ -1010,6 +1062,20 @@ impl PuzzleSolver {
                 }
                 if !added_candidate {
                     binary_fallbacks += 1;
+                    if state.config.radix_fallbacks {
+                        for radix in [16_i64, 32, 64, 128, 256] {
+                            let mut trial = state.clone();
+                            let one = trial.dag.by_value[&1];
+                            let root = trial
+                                .dag
+                                .ensure_radix(target, radix, one, trial.limit);
+                            trial.dag.activate_cone(root, &mut trial.active);
+                            trial.target_nodes.push(root);
+                            if let Some(rank) = trial.state_priority(remaining_targets) {
+                                ranked_states.push((rank, parent_index, trial));
+                            }
+                        }
+                    }
                     let mut trial = state;
                     let root = trial.dag.ensure_binary(
                         target,
@@ -1076,8 +1142,21 @@ impl PuzzleSolver {
         // A mathematically valid graph can exceed the fixed register budget.
         // Fall back to a deterministic binary DAG instead of aborting the batch.
         self.reset_to_binary();
-        self.compile()
-            .expect("binary fallback graph must fit the competition register budget")
+        let mut best = self
+            .compile()
+            .expect("binary fallback graph must fit the competition register budget");
+        for radix in [16_i64, 32, 64, 128, 256] {
+            self.reset_to_radix(radix);
+            if let Some(candidate) = self.compile() {
+                if candidate.len() < best.len() {
+                    best = candidate;
+                }
+            }
+        }
+        if self.config.trace {
+            eprintln!("TRACE_FALLBACK selected_length={}", best.len());
+        }
+        best
     }
 
     fn reset_to_binary(&mut self) {
@@ -1089,6 +1168,20 @@ impl PuzzleSolver {
         let one = self.dag.by_value[&1];
         for &target in &self.targets {
             let root = self.dag.ensure_binary(target, one, self.limit);
+            self.dag.activate_cone(root, &mut self.active);
+            self.target_nodes.push(root);
+        }
+    }
+
+    fn reset_to_radix(&mut self, radix: i64) {
+        self.dag = ValueDag::default();
+        self.active.clear();
+        self.target_nodes.clear();
+        self.start_nodes = self.dag.initialize_basis(&self.starts, self.limit);
+        self.active.extend(self.start_nodes.iter().copied());
+        let one = self.dag.by_value[&1];
+        for &target in &self.targets {
+            let root = self.dag.ensure_radix(target, radix, one, self.limit);
             self.dag.activate_cone(root, &mut self.active);
             self.target_nodes.push(root);
         }
@@ -1322,11 +1415,13 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
         max_depth: 5,
         seed_limit: 48,
         anchor_limit: 96,
+        lift_anchor_limit: 0,
         expansion_limit: 250_000,
         candidate_slack: 2,
         candidate_limit: 8,
         puzzle_beam_width: 1,
         parent_diverse_beam: false,
+        radix_fallbacks: false,
         trace: false,
     };
     let mut index = 1;
@@ -1342,11 +1437,13 @@ fn parse_config(args: &[String]) -> Result<SearchConfig, String> {
             "--depth" => config.max_depth = value.max(1),
             "--seeds" => config.seed_limit = value.max(1),
             "--anchors" => config.anchor_limit = value.max(1),
+            "--lift-anchors" => config.lift_anchor_limit = value,
             "--expansions" => config.expansion_limit = value.max(1),
             "--candidate-slack" => config.candidate_slack = value.min(u16::MAX as usize) as u16,
             "--candidate-limit" => config.candidate_limit = value.max(1),
             "--puzzle-beam" => config.puzzle_beam_width = value.max(1),
             "--parent-diverse-beam" => config.parent_diverse_beam = value != 0,
+            "--radix-fallbacks" => config.radix_fallbacks = value != 0,
             "--trace" => config.trace = value != 0,
             option => return Err(format!("unknown option {option}")),
         }
@@ -1517,11 +1614,13 @@ mod tests {
                 max_depth: 1,
                 seed_limit: 1,
                 anchor_limit: 1,
+                lift_anchor_limit: 0,
                 expansion_limit: 1,
                 candidate_slack: 2,
                 candidate_limit: 8,
                 puzzle_beam_width: 1,
                 parent_diverse_beam: false,
+                radix_fallbacks: false,
                 trace: false,
             },
         };

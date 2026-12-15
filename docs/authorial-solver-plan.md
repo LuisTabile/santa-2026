@@ -49,6 +49,29 @@ checkpoint-union sweeps. The native pilot now supports input-only
 `independent-targets` and `many-targets` profiles so later experiments can
 target these cohorts reproducibly.
 
+### Grouped intermediate rebuild and producer-order restarts
+
+Public [experiment notes](https://github.com/Hansen0223/Santa_2026/blob/main/collaboration/methods.md)
+describe searching around small groups of existing intermediate values. This
+repository tested a distinct local implementation:
+select incumbent intermediates by source-use count, rebuild them together with
+all puzzle targets from the official starts, then recombine those rebuilt
+programs with the incumbent value graph. On `scored_0401` (six targets, 41
+instructions), one group of one anchor and four disjoint groups of three
+anchors produced programs of 42–46 instructions. Recombining those candidates
+with the incumbent produced no improvement. A more ambitious run on the
+highest-cost 31-target puzzle was stopped after exceeding two minutes without
+finishing its first group. The experimental driver is
+`scripts/run_group_rebuild_pilot.py`; it uses no external programs or source
+code.
+
+The graph optimizer also received deterministic producer-order restarts. Three
+source orderings were tried for each of four hardest and four seeded-random
+puzzles with eight diverse local source graphs, two-step rewrites, and internal
+producer rewrites. It found no shorter program in 205.58 seconds. This
+suggests producer order and small retained-anchor groups do not explain the
+remaining gap on these cases. The measured objective remains 235,658.
+
 The full pass took 4,446.86 seconds. Reproduce it from the earlier 237,436 candidate with the following command; all `--alternate` files are ignored, local authorial synthesis outputs:
 
 ```powershell

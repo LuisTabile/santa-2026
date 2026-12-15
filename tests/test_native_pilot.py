@@ -4,8 +4,15 @@ import unittest
 from unittest.mock import patch
 from argparse import Namespace
 
-from santa_elf.models import Puzzle
+from santa_elf.models import Instruction, Puzzle
+from santa_elf.simulator import simulate
 from scripts.run_checkpointed_native_pilot import select_checkpointed_sample
+from scripts.run_authorial_candidate_graph_pilot import order_candidate_programs
+from scripts.run_group_rebuild_pilot import (
+    rank_intermediate_values,
+    rebuild_with_anchors,
+    select_anchor_groups,
+)
 from scripts.run_native_beam_pilot import (
     encode_puzzle,
     run_pilot,
@@ -209,6 +216,65 @@ class CostProfileSampleTests(unittest.TestCase):
         )
 
         self.assertEqual([p.puzzle_id for p in selected], ["cost_3", "cost_2", "cost_1"])
+
+
+class GroupRebuildTests(unittest.TestCase):
+    """Check deterministic helper-group extraction and exact rebuild replay."""
+
+    def test_intermediate_ranking_prefers_values_with_more_consumers(self) -> None:
+        puzzle = Puzzle("group-rank", (2, 3), (7, 10), 100)
+        program = [
+            Instruction("+", 0, 1, 2),
+            Instruction("+", 2, 0, 3),
+            Instruction("+", 2, 1, 4),
+            Instruction("+", 2, 2, 5),
+        ]
+
+        ranked = rank_intermediate_values(puzzle, program)
+
+        self.assertEqual(ranked[0], 5)
+        self.assertNotIn(2, ranked)
+        self.assertNotIn(7, ranked)
+
+    def test_anchor_groups_are_seeded_and_disjoint(self) -> None:
+        puzzle = Puzzle("group-seed", (2, 3), (7, 10), 100)
+        program = [
+            Instruction("+", 0, 1, 2),
+            Instruction("+", 2, 0, 3),
+            Instruction("+", 2, 1, 4),
+            Instruction("*", 2, 2, 5),
+            Instruction("+", 5, 0, 6),
+            Instruction("+", 5, 1, 7),
+        ]
+        kwargs = dict(seed=17, group_size=2, group_count=2)
+
+        first = select_anchor_groups(puzzle, program, **kwargs)
+        second = select_anchor_groups(puzzle, program, **kwargs)
+
+        self.assertEqual(first, second)
+        self.assertEqual(len(first), 2)
+        self.assertFalse(set(first[0]).intersection(first[1]))
+
+    def test_group_rebuild_covers_original_targets(self) -> None:
+        puzzle = Puzzle("group-rebuild", (2, 3), (7, 10), 100)
+
+        candidate = rebuild_with_anchors(puzzle, (5,))
+
+        self.assertEqual(simulate(puzzle, candidate).covered_targets, frozenset(puzzle.targets))
+
+
+class GraphProducerRestartTests(unittest.TestCase):
+    """Ensure graph producer restarts are deterministic and preserve all sources."""
+
+    def test_producer_source_order_restarts_are_seeded(self) -> None:
+        programs = [[index] for index in range(10)]
+
+        first = order_candidate_programs(programs, "scored_1", 91, 1)
+        second = order_candidate_programs(programs, "scored_1", 91, 1)
+
+        self.assertEqual(first, second)
+        self.assertEqual(sorted(first), sorted(programs))
+        self.assertNotEqual(first, order_candidate_programs(programs, "scored_1", 91, 2))
 
 
 if __name__ == "__main__":

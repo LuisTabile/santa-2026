@@ -55,6 +55,7 @@ ALTERNATE_PATHS = (
     ROOT / "artifacts" / "authorial-synthesis-starting-value-radices.partial.csv",
     ROOT / "artifacts" / "authorial-synthesis-selective-radix.partial.csv",
     ROOT / "artifacts" / "authorial-synthesis-radix128.csv",
+    ROOT / "artifacts" / "authorial-native-beam-parent-diverse-width256-seed20261316.csv",
 )
 OUTPUT_PATH = ROOT / "artifacts" / "authorial-synthesis-milp-longer-full.csv"
 SEED = 20261213

@@ -6,7 +6,12 @@ from argparse import Namespace
 
 from santa_elf.models import Puzzle
 from scripts.run_checkpointed_native_pilot import select_checkpointed_sample
-from scripts.run_native_beam_pilot import encode_puzzle, run_pilot, select_sample
+from scripts.run_native_beam_pilot import (
+    encode_puzzle,
+    run_pilot,
+    select_cost_profile_sample,
+    select_sample,
+)
 
 
 class NativePilotEncodingTests(unittest.TestCase):
@@ -117,6 +122,7 @@ class NativePilotTimeoutTests(unittest.TestCase):
             hard_count=1,
             hard_offset=0,
             random_count=0,
+            profile="all",
             width=1,
             depth=1,
             seeds=1,
@@ -141,6 +147,68 @@ class NativePilotTimeoutTests(unittest.TestCase):
             run_pilot(args)
 
         self.assertEqual(write_submission.call_args.args[1], [("fixture", baseline["fixture"])])
+
+
+class CostProfileSampleTests(unittest.TestCase):
+    """Route bounded searches to reproducible input-only puzzle groups."""
+
+    def test_independent_target_profile_returns_high_cost_matches(self) -> None:
+        puzzles = (
+            Puzzle("match_low", (2, 3), tuple(range(4, 11)), 100),
+            Puzzle("match_high", (2, 3), tuple(range(5, 12)), 100),
+            Puzzle("range_outlier", (2, 3), (1, 2, 3, 4, 5, 6, 20), 100),
+            Puzzle("too_few", (2, 3), (4, 5, 6), 100),
+        )
+        baseline = {
+            "match_low": [None] * 8,
+            "match_high": [None] * 12,
+            "range_outlier": [None] * 99,
+            "too_few": [None] * 100,
+        }
+
+        selected = select_cost_profile_sample(
+            puzzles,
+            baseline,
+            seed=5,
+            hard_count=2,
+            random_count=0,
+            profile="independent-targets",
+        )
+
+        self.assertEqual([p.puzzle_id for p in selected], ["match_high", "match_low"])
+
+    def test_many_target_profile_is_deterministic_and_disjoint(self) -> None:
+        puzzles = tuple(
+            Puzzle(f"many_{i}", (2, 3), tuple(range(4, 4 + target_count)), 100)
+            for i, target_count in enumerate((3, 10, 12, 14, 5, 11))
+        )
+        baseline = {p.puzzle_id: [None] * (i + 1) for i, p in enumerate(puzzles)}
+        kwargs = dict(seed=41, hard_count=1, random_count=2, profile="many-targets")
+
+        first = select_cost_profile_sample(puzzles, baseline, **kwargs)
+        second = select_cost_profile_sample(puzzles, baseline, **kwargs)
+        identifiers = [p.puzzle_id for p in first]
+
+        self.assertEqual(identifiers, [p.puzzle_id for p in second])
+        self.assertEqual(len(identifiers), len(set(identifiers)))
+
+    def test_many_target_profile_focuses_on_long_programs(self) -> None:
+        puzzles = tuple(
+            Puzzle(f"cost_{i}", (2, 3), tuple(range(4, 16)), 100)
+            for i in range(4)
+        )
+        baseline = {puzzle.puzzle_id: [None] * (200 + 100 * i) for i, puzzle in enumerate(puzzles)}
+
+        selected = select_cost_profile_sample(
+            puzzles,
+            baseline,
+            seed=1,
+            hard_count=3,
+            random_count=0,
+            profile="many-targets",
+        )
+
+        self.assertEqual([p.puzzle_id for p in selected], ["cost_3", "cost_2", "cost_1"])
 
 
 if __name__ == "__main__":

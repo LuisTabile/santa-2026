@@ -123,6 +123,46 @@ def select_sample(
     return hard + remaining[:random_count]
 
 
+def select_cost_profile_sample(
+    puzzles,
+    baseline,
+    *,
+    seed: int,
+    hard_count: int,
+    random_count: int,
+    profile: str,
+):
+    """Select puzzles by input-only structural profile and incumbent cost."""
+    if profile == "all":
+        candidates = list(puzzles)
+    elif profile == "all-many-targets":
+        candidates = [puzzle for puzzle in puzzles if len(puzzle.targets) >= 10]
+    elif profile == "independent-targets":
+        candidates = [
+            puzzle
+            for puzzle in puzzles
+            if len(puzzle.targets) >= 7
+            and max(puzzle.targets) <= 16 * min(puzzle.targets)
+        ]
+    elif profile == "many-targets":
+        candidates = [
+            puzzle for puzzle in puzzles
+            if len(puzzle.targets) >= 10 and len(baseline[puzzle.puzzle_id]) >= 300
+        ]
+    else:
+        raise ValueError(f"Unsupported puzzle profile: {profile}")
+
+    hard = sorted(
+        candidates,
+        key=lambda puzzle: len(baseline[puzzle.puzzle_id]),
+        reverse=True,
+    )[:hard_count]
+    hard_ids = {puzzle.puzzle_id for puzzle in hard}
+    remaining = [puzzle for puzzle in candidates if puzzle.puzzle_id not in hard_ids]
+    random.Random(seed).shuffle(remaining)
+    return hard + remaining[:random_count]
+
+
 def run_pilot(args: argparse.Namespace) -> None:
     """Generate sample candidates, retain only strict gains, and validate CSV."""
     puzzles = load_puzzles(PUZZLES_PATH)
@@ -133,14 +173,24 @@ def run_pilot(args: argparse.Namespace) -> None:
         raise ValueError("Authorial baseline IDs do not match the scored puzzle set")
     validate_submission(puzzles, baseline_path)
 
-    sample = select_sample(
-        puzzles,
-        baseline,
-        seed=args.seed,
-        hard_count=args.hard_count,
-        hard_offset=args.hard_offset,
-        random_count=args.random_count,
-    )
+    if args.profile == "all":
+        sample = select_sample(
+            puzzles,
+            baseline,
+            seed=args.seed,
+            hard_count=args.hard_count,
+            hard_offset=args.hard_offset,
+            random_count=args.random_count,
+        )
+    else:
+        sample = select_cost_profile_sample(
+            puzzles,
+            baseline,
+            seed=args.seed,
+            hard_count=args.hard_count,
+            random_count=args.random_count,
+            profile=args.profile,
+        )
     compile_solver()
     command = [
         str(EXECUTABLE_PATH),
@@ -242,7 +292,8 @@ def run_pilot(args: argparse.Namespace) -> None:
         f"sample={len(sample)} orders={','.join(args.target_orders)} "
         f"hard_offset={args.hard_offset} "
         f"beams={','.join(map(str, args.puzzle_beams))} "
-        f"parent_diverse={args.parent_diverse_beam} seconds={elapsed:.2f}",
+        f"parent_diverse={args.parent_diverse_beam} profile={args.profile} "
+        f"seconds={elapsed:.2f}",
         flush=True,
     )
 
@@ -256,6 +307,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hard-count", type=int, default=10)
     parser.add_argument("--hard-offset", type=int, default=0)
     parser.add_argument("--random-count", type=int, default=10)
+    parser.add_argument(
+        "--profile",
+        choices=("all", "all-many-targets", "independent-targets", "many-targets"),
+        default="all",
+        help="Input-only puzzle profile for a focused cost-ranked sample",
+    )
     parser.add_argument("--width", type=int, default=32)
     parser.add_argument("--depth", type=int, default=5)
     parser.add_argument("--seeds", type=int, default=48)

@@ -21,6 +21,34 @@ Each puzzle is a bounded straight-line program problem with 48 mutable registers
 
 The initial full graph-union pass combined 33 locally generated value DAGs and reduced the validated candidate from 241,782 to 237,436 instructions. A follow-up added 15 distinct locally generated artifacts from recent native-beam and MILP synthesis experiments. The source graphs were validated before use; the recombiner builds a new value DAG per puzzle, applies bounded target/helper rewrites, and compiles a fresh legal program. It does not copy rows from public solutions. Greedy graph selection with two-step and internal rewrites saved a further 245 instructions, producing **237,191** total. Independent CLI validation passed all 1,000 programs. The remaining gap to 124,842 is **112,349**, so the objective remains open.
 
+After the native search reached 235,659, a second graph-recombination pass tested additional, structurally different local checkpoints on a cost-ranked and seeded sample. The optimizer used the 235,659 candidate plus eight locally generated alternates, bounded target/helper rewrites, and exact replay. It improved one of 24 programs (`scored_0371`, 163 to 162), producing a validated full candidate of **235,658**. The gap to 124,842 is 110,816 instructions; the objective remains open. Reproduce the pass with:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-native-beam-parent-diverse-width256-seed20261316.csv --output artifacts/authorial-graph-union-round3-pilot-seed20261320.csv --hard-count 12 --random-count 12 --workers 4 --strategy greedy --two-step --internal-rewrites --internal-anchor-limit 128 --internal-producer-limit 8 --two-step-anchor-limit 128 --producer-search-limit 4 `
+  --alternate artifacts/authorial-synthesis-candidate-graph-expanded-pilot.csv `
+  --alternate artifacts/authorial-synthesis-candidate-graph-multi-pilot.csv `
+  --alternate artifacts/authorial-synthesis-candidate-graph-refined-pilot.csv `
+  --alternate artifacts/authorial-synthesis-candidate-graph-union-pilot.csv `
+  --alternate artifacts/authorial-synthesis-milp-diverse-full.csv `
+  --alternate artifacts/authorial-synthesis-milp-expanded-sources-full.csv `
+  --alternate artifacts/authorial-synthesis-milp-extra-sources-pilot.csv `
+  --alternate artifacts/authorial-synthesis-milp-longer-full.csv
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-round3-pilot-seed20261320.csv
+```
+
+Two follow-up probes found no additional gains. The native beam was tested on
+the eight highest-cost puzzles matching the independent-target input profile
+with four target orders and two beam widths; all candidates were longer than
+their incumbent and the full CSV stayed at 235,658. A second native pass
+tested the 32 highest-cost puzzles with at least ten targets at a bounded
+budget and also found no gains. Finally, graph recombination tested eight
+diverse local authorial sources on 12 cost-ranked and seeded puzzles and found
+no gain. These negative results suggest the remaining opportunity is a new
+recipe-generation method rather than more target-order, beam-width, or
+checkpoint-union sweeps. The native pilot now supports input-only
+`independent-targets` and `many-targets` profiles so later experiments can
+target these cohorts reproducibly.
+
 The full pass took 4,446.86 seconds. Reproduce it from the earlier 237,436 candidate with the following command; all `--alternate` files are ignored, local authorial synthesis outputs:
 
 ```powershell

@@ -12,18 +12,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 The latest **authorial** candidate uses no public solution rows and totals **235,500 instructions** across all 1,000 scored puzzles. It is fully replay-validated. A full MILP graph-union sweep saved 147 instructions from the preceding 235,657 checkpoint; a shared target-difference search saved 10 more across seven puzzles. A follow-up with a ten-second MILP limit found no gains in 24 puzzles, including the most expensive cases. It remains **110,658 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
 
-Separately, the best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
-
-The windowed signed-digit solver was replayed and validated against all 1,000 scored puzzles, compared with Kaggle's provided sample, and submitted successfully. Kaggle assigned the current submission a public score of **946,817**.
-
-| Measure | Official sample | This solver |
-|---|---:|---:|
-| Total instructions | 1,490,379 | **946,817** |
-| Valid programs | 1,000 | 1,000 |
-| Maximum instructions per program | 2,873 | 2,127 / 4,096 allowed |
-| Maximum program-cell size | — | 30,518 / 131,072 bytes allowed |
-
-This solver uses 543,562 fewer instructions than the sample, a 36.5% reduction. It is a deterministic heuristic, not a proof of optimality or a guarantee of overall leaderboard placement. See [the evaluation report](docs/baseline-evaluation.md) for practice-set results and reproduction details.
+The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
 ### Verified public portfolio merge
 
@@ -41,7 +30,11 @@ Some Kaggle datasets cited by recent notebooks returned HTTP 403 through KaggleH
 
 The authorial solver generates programs from puzzle inputs only and does not read public solution rows. Alongside binary, signed-binary, windowed, and radix constructions, it compares seeded reverse-search passes, factor-aware decompositions, dynamic target scheduling, and shared target-producer cones. Deterministic Miller–Rabin and Pollard rho factorization add larger exact divisors to the search. The earlier radix and reverse-anchor experiments reduced the authorial candidate to **266,283**. Value-DAG compaction with register-pressure scheduling and local producer rewrites reduced it to **263,619**. A full direct-target rewrite pass produced **263,391** instructions. A second full pass added one-operation helper values and lowered the validated total to **263,139** across all 1,000 puzzles, 138,297 above the 124,842 reference. It improved 100 programs and saved 252 instructions over the direct-rewrite candidate. Details and reproduction commands are in [the solver research plan](docs/authorial-solver-plan.md).
 
-The latest fully replay-validated authorial candidate totals **235,500 instructions**, which remains 110,658 above the 124,842 reference score. After the 261,383 checkpoint, randomized target order, shared product routes, and internal producer rewrites reduced the candidate to 252,024. A broader target-derived route catalog lowered it to 251,471. Eighteen seeded native beam-search batches then saved 4,738 instructions across 432 puzzle evaluations, reaching 246,733. Thirty-five completed follow-up pilots saved a further 4,292 instructions, reaching 242,441. A bounded native pass then saved five more. The scaled-difference search saved 228 instructions across 108 puzzle evaluations in two passes, and a checkpointed native-search pilot saved 28, reaching 242,182. A full pass recombining 33 local authorial value graphs then saved 4,346 instructions across 450 improved programs from the 241,782 local baseline, reaching 237,436. A second pass expanded the local source catalog and reached 237,191. Twenty-four subsequent native beam-search batches evaluated 192 puzzle cases, produced 56 strict improvements, and saved 1,532 instructions, reaching 235,659. Graph recombination reached 235,658; a complete 1,000-puzzle MILP graph-union sweep with one-second solver limits saved another 147, reaching 235,510. A newly implemented shared target-difference search then improved seven puzzles and saved 10 additional instructions, reaching **235,500**. The candidate passed independent CLI validation. Every authorial program was generated from puzzle inputs and local solver code, independently of public solution rows. The 124,842 target remains unmet.
+The native-search and graph-recombination work continued through December 14. Twenty-four beam-search batches evaluated 192 puzzle cases, produced 56 strict improvements, and saved 1,532 instructions from 237,191, reaching 235,659. A graph-recombination pilot improved one program and reached **235,658**. The candidate passed independent CLI validation. Every program was generated from puzzle inputs and local solver code. Further daily results are recorded below.
+
+### Authorial solver experiments (December 15, 2026)
+
+The latest fully replay-validated authorial candidate totals **235,500 instructions**, 110,658 above the 124,842 reference. A full 1,000-puzzle MILP graph-union sweep saved 147 instructions from 235,657, reaching 235,510. A new shared target-difference search then improved seven puzzles and saved 10 more instructions. Its complete 265-puzzle eligible sweep passed independent validation at **235,500**. These candidates use no public solution rows. The 124,842 target remains unmet; experiment details and reproduction commands are in [the authorial solver research plan](docs/authorial-solver-plan.md).
 
 Reproduce the expanded graph-recombination pass with `python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-recombination-shuffled-full-seed20261284.csv --output artifacts/authorial-graph-union-expanded-full-20261287.csv --hard-count 1 --hard-offset 0 --random-count 999 --workers 8 --strategy greedy --two-step --internal-rewrites --internal-anchor-limit 256 --internal-producer-limit 16 --producer-search-limit 4` and provide the locally generated `--alternate` CSV inputs recorded in [the solver research plan](docs/authorial-solver-plan.md). It checkpoints each completed puzzle and retains the baseline when no strictly shorter program is found. Full validation reported 237,191 instructions across 1,000 programs.
 

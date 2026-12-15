@@ -4,6 +4,17 @@
 
 Build a deterministic, independently implemented solver for Santa 2026 that produces a complete valid submission below the 124,842-instruction reference. The final candidate must be synthesized by this solver and must not be a row-wise merge of public portfolios. Public material may inform algorithm design and benchmarking, but its program rows are not candidate inputs to the authorial run.
 
+## Daily progress log
+
+### December 15, 2026
+
+- A full MILP graph-union sweep reduced the validated authorial candidate from 235,657 to 235,510 instructions, saving 147.
+- A new shared target-difference operator reduced it by 10 more instructions across seven puzzles, reaching 235,500. The complete candidate passed validation across all 1,000 puzzles.
+- A 24-puzzle MILP run with a ten-second limit found no improvements. Wider shared-difference residual pilots produced large candidate sets and were stopped before a full sweep.
+- The complete test suite passed 115 tests. See the experiment sections below for configurations and reproduction commands.
+
+Add a new dated subsection here for each subsequent day's work. Keep each score and experiment under the date on which it was measured.
+
 ## Competition model
 
 Each puzzle is a bounded straight-line program problem with 48 mutable registers, positive integer values no greater than the puzzle limit, exact `+`, `-`, `*`, `/`, and a requirement to hit every listed target. The objective sums instruction counts across all 1,000 puzzles. The local reference simulator is the source of truth for candidate validity.

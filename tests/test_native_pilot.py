@@ -9,7 +9,11 @@ from unittest.mock import patch
 from santa_elf.models import Instruction, Puzzle
 from santa_elf.simulator import simulate
 from scripts.run_checkpointed_native_pilot import select_checkpointed_sample
-from scripts.run_authorial_candidate_graph_pilot import optimize_one, order_candidate_programs
+from scripts.run_authorial_candidate_graph_pilot import (
+    optimize_one,
+    order_candidate_programs,
+    select_explicit_sample,
+)
 from scripts.run_group_rebuild_pilot import (
     rank_intermediate_values,
     rebuild_with_anchors,
@@ -424,6 +428,22 @@ class GraphProducerRestartTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(sorted(first), sorted(programs))
         self.assertNotEqual(first, order_candidate_programs(programs, "scored_1", 91, 2))
+
+    def test_explicit_sample_uses_dataset_order_and_deduplicates_ids(self) -> None:
+        puzzles = (
+            Puzzle("second", (2,), (3,), 100),
+            Puzzle("first", (2,), (4,), 100),
+        )
+
+        selected = select_explicit_sample(puzzles, ["first", "second", "first"])
+
+        self.assertEqual([puzzle.puzzle_id for puzzle in selected], ["second", "first"])
+
+    def test_explicit_sample_rejects_unknown_ids(self) -> None:
+        puzzles = (Puzzle("known", (2,), (3,), 100),)
+
+        with self.assertRaisesRegex(ValueError, "Unknown scored puzzle IDs"):
+            select_explicit_sample(puzzles, ["missing"])
 
 
 class IterativeGraphRewriteTests(unittest.TestCase):

@@ -89,6 +89,16 @@ def select_sample(
     return hard + remaining[:random_count]
 
 
+def select_explicit_sample(puzzles, puzzle_ids: list[str]):
+    """Select requested puzzle IDs in the scored dataset's stable order."""
+    puzzles_by_id = {puzzle.puzzle_id: puzzle for puzzle in puzzles}
+    missing_ids = sorted(set(puzzle_ids).difference(puzzles_by_id))
+    if missing_ids:
+        raise ValueError(f"Unknown scored puzzle IDs: {missing_ids}")
+    requested_ids = set(puzzle_ids)
+    return [puzzle for puzzle in puzzles if puzzle.puzzle_id in requested_ids]
+
+
 def order_candidate_programs(programs, puzzle_id: str, seed: int, restart: int):
     """Return a deterministic producer-source ordering for one graph restart."""
     ordered = list(programs)
@@ -171,13 +181,16 @@ def run_pilot(args: argparse.Namespace) -> None:
             raise ValueError(f"Authorial candidate IDs do not match for {path.name}")
         validate_submission(puzzles, path)
 
-    sample = select_sample(
-        puzzles,
-        baseline,
-        hard_count=args.hard_count,
-        hard_offset=args.hard_offset,
-        random_count=args.random_count,
-    )
+    if args.include_id:
+        sample = select_explicit_sample(puzzles, args.include_id)
+    else:
+        sample = select_sample(
+            puzzles,
+            baseline,
+            hard_count=args.hard_count,
+            hard_offset=args.hard_offset,
+            random_count=args.random_count,
+        )
     selected = dict(baseline)
     if output_path.resolve() == baseline_path.resolve():
         raise ValueError("Output path must differ from the baseline path")
@@ -251,6 +264,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hard-count", type=int, default=10)
     parser.add_argument("--hard-offset", type=int, default=0)
     parser.add_argument("--random-count", type=int, default=10)
+    parser.add_argument(
+        "--include-id",
+        action="append",
+        default=[],
+        help="Explicit scored puzzle ID to include; may be supplied more than once",
+    )
     parser.add_argument("--seed", type=int, default=20261326)
     parser.add_argument("--producer-order-restarts", type=int, default=1)
     parser.add_argument("--rewrite-rounds", type=int, default=1)

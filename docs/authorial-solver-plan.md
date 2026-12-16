@@ -471,6 +471,33 @@ saved by this graph-recombination family; the next 64 saved none. Future
 graph recombination should select cases by structural opportunity rather
 than cost rank alone.
 
+## Structure-ranked authorial recombination
+
+To prioritize structural opportunity outside the top 384 cost-ranked
+puzzles, a deterministic screening pass counted target-derived product routes
+(residual cap 96, multiplier limit 32, hub limit 20, six routes per target)
+and shared target-difference routes (residual cap 12, modulus at least 64,
+three consumers, at most eight moduli). There were 485 eligible puzzles
+outside the top 384. The 32 highest combined route-count cases were recombined
+from the incumbent and two locally generated DAG portfolios. The pilot
+improved three puzzles and saved three instructions, reaching **229,067**;
+full replay validation passed for all 1,000 puzzles. This remains 104,225
+above the 124,842 reference.
+
+The graph pilot now accepts repeated `--include-id` arguments to run a
+deterministic explicit sample. Unknown IDs are rejected and duplicate IDs are
+deduplicated. Unit tests cover dataset ordering, deduplication, and invalid
+IDs. Reproduce the structural sample and validate with:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-union-band321-384-seed20261305.csv --output artifacts/authorial-graph-union-structural-pilot-seed20261306.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --hard-count 1 --hard-offset 0 --random-count 0 --seed 20261306 --producer-order-restarts 2 --rewrite-rounds 2 --workers 8 --strategy milp --milp-time-limit 3 --two-step --internal-rewrites --internal-anchor-limit 192 --internal-producer-limit 12 --two-step-anchor-limit 192 --producer-search-limit 5 --include-id scored_0395 --include-id scored_0356 --include-id scored_0855 --include-id scored_0532 --include-id scored_0278 --include-id scored_0598 --include-id scored_0399 --include-id scored_0881 --include-id scored_0951 --include-id scored_0050 --include-id scored_0180 --include-id scored_0550 --include-id scored_0464 --include-id scored_0954 --include-id scored_0377 --include-id scored_0024 --include-id scored_0755 --include-id scored_0707 --include-id scored_0947 --include-id scored_0586 --include-id scored_0930 --include-id scored_0623 --include-id scored_0570 --include-id scored_0938 --include-id scored_0831 --include-id scored_0402 --include-id scored_0459 --include-id scored_0696 --include-id scored_0641 --include-id scored_0617 --include-id scored_0044 --include-id scored_0842
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-structural-pilot-seed20261306.csv
+```
+
+The current authorial candidate is **229,067**. The score remains far above
+the strict objective, so further work should improve both route generation
+and the structural ranking signal.
+
 ### Evaluated experiment: positional-radix native fallback
 
 Native trace output on the five longest authorial programs showed repeated

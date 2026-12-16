@@ -482,6 +482,8 @@ class IterativeGraphRewriteTests(unittest.TestCase):
                     8,
                     128,
                     2,
+                    0,
+                    256,
                     1,
                     2,
                     20261285,

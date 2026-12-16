@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **234,544 instructions** across all 1,000 scored puzzles. It is fully replay-validated. Native-beam continuation and local DAG recombination reduced the previous 234,970 candidate by 426 instructions. It remains **109,702 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **233,024 instructions** across all 1,000 scored puzzles. The December 16 full DAG-MILP rewrite sweep reduced its validated 233,965-instruction baseline by 941. It remains **108,182 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -51,6 +51,7 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 15, 2026 (seeds 20261244–20261248) | Parallel native-search follow-ups | 235,041 → 235,024 | 17 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-parallel-native-search-coverage) |
 | Dec 15, 2026 (seeds 20261249–20261254) | Checkpointed parallel native search | 235,024 → **234,970** | 54 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-checkpointed-parallel-native-search) |
 | Dec 15, 2026 (seeds 20261255–20261261) | Native beam and local DAG continuation | 234,970 → **234,544** | 426 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-native-beam-and-dag-continuation) |
+| Dec 16, 2026 (seed 20261274) | Full authorial DAG-MILP rewrite sweep | 233,965 → **233,024** | 941 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-full-authorial-dag-milp-rewrite-sweep) |
 
 ### Verified public portfolio merge
 
@@ -93,4 +94,4 @@ Checkpointed native search, parent-diverse beam continuation, and graph recombin
 
 ### Project work (December 16, 2026)
 
-Experiment dates in the results table and progress log were reconciled with the corresponding daily commit history. An authorial DAG-MILP rewrite sweep is also in progress; its score will be recorded after the full candidate is validated. See the [December 16 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-16&until=2026-12-17).
+Experiment dates in the results table and progress log were reconciled with the corresponding daily commit history. Nine 64-puzzle authorial graph-rewrite pilots were followed by a full 1,000-puzzle DAG-MILP sweep; the validated candidate totals **233,024**, with the full sweep saving 941 instructions. This remains above the 124,842 reference and is not a Kaggle score. See the [December 16 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-16&until=2026-12-17).

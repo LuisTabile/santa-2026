@@ -53,10 +53,11 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 - Shared-DAG cone cost accounting and nine high-budget native-beam batches saved another 443 instructions, reaching **235,041**. The final candidate replayed all 1,000 puzzles successfully. Seeds `20261235`–`20261243` are deterministic search seeds, not dates.
 - Parallel native-search pilots and focused follow-ups saved 17 more instructions, reaching 235,024. Checkpointed parallel follow-ups then saved 54 instructions, reaching **234,970**. This remains 110,128 above the reference; seeds are deterministic search seeds, not dates.
 - New native-beam samples, a local candidate-DAG recombination pilot, and a hard-slice follow-up saved a further 426 instructions, reaching **234,544**. A deeper top-eight beam sweep and a product-sum route pilot were neutral. The best candidate remains 109,702 above the reference; see the continuation section for exact configurations.
+- Nine 64-puzzle candidate-graph rewrite pilots advanced the authorial baseline to 233,965. A full 1,000-puzzle DAG-MILP rewrite sweep then saved 941 instructions; exact validation confirmed **233,024** total. The candidate remains 108,182 above the reference and does not meet the objective.
 - Ten-second MILP, residual-32 route, input-profile, short multi-order, random schedule, and positional-radix fallback ablations found no gains on the scored samples. A wider random native sample and an oversized anchor search exceeded their practical CPU budgets and were stopped without accepting candidates.
 - The Python test suite and native Rust tests passed. See the experiment sections below for configurations and reproduction commands.
 
-The documented commit history spans December 9–16, 2026, with commits on every date in that interval. A DAG-MILP rewrite sweep is in progress on December 16; add its result to the score table only after full-candidate validation. Add a new dated subsection for each later workday when it is recorded, and keep each score under the date supported by its experiment and commit history. Search seed values in artifact names must not be used as dates.
+The documented commit history spans December 9–16, 2026, with commits on every date in that interval. Record later experiment outcomes under the date supported by both the run and commit history. Search seed values in artifact names must not be used as dates.
 
 ## Competition model
 
@@ -228,6 +229,28 @@ did not improve the top eight in the tested budget, and the product-sum route
 pilot was neutral. These outcomes are recorded to distinguish measured gains
 from explored but unsuccessful paths. Generated CSV artifacts remain local
 and are excluded from Git.
+
+## Evaluated experiment: full authorial DAG-MILP rewrite sweep
+
+Nine baseline-only candidate-graph pilots, each covering 64 scored puzzles,
+continued the local authorial search through seeds `20261265`–`20261273`. The
+resulting full candidate totaled 233,965 instructions. A final baseline-only
+MILP pass processed all 1,000 puzzles with locally generated DAG rewrites,
+bounded two-step target recipes, and internal rewrites. It saved 941
+instructions and produced a **233,024**-instruction candidate. No public
+solution rows were read. The artifact passed exact validation for all 1,000
+programs; it remains 108,182 above the 124,842 reference.
+
+Reproduce the full pass from the locally generated 233,965-instruction
+candidate with:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-milp-rewrite-seed20261273.csv --output artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --baseline-only --hard-count 1000 --random-count 0 --seed 20261274 --workers 12 --strategy milp --milp-time-limit 2 --two-step --internal-rewrites --internal-anchor-limit 256 --internal-producer-limit 16 --two-step-anchor-limit 256 --producer-search-limit 4 --producer-order-restarts 2
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv
+```
+
+The full run took 5,580.69 seconds. Generated CSVs are stored locally under
+`artifacts/` and excluded from Git.
 
 Reproduce the strict improvement on top of the best candidate with:
 
@@ -651,6 +674,11 @@ Allowing the offset itself to be a generated expression was then attempted on th
 - Existing unit tests and new search-specific tests pass.
 
 ## Current status
+
+The latest fully validated authorial candidate totals **233,024 instructions**
+across all 1,000 scored puzzles. The December 16 full DAG-MILP rewrite sweep
+saved 941 over its 233,965 baseline. It remains 108,182 above the 124,842
+reference; the strict objective is still open.
 
 ### Expression-factor offsets
 

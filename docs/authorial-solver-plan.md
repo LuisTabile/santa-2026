@@ -1,5 +1,25 @@
 # Authorial Solver Research and Plan
 
+## Meet-in-the-middle target-chain pilot
+
+The initial design proposed expanding a forward value frontier from puzzle
+starts and a reverse predecessor frontier from each target, then joining on
+an exact value intersection. Existing native search already performs
+target-to-anchor reverse traversal, so the experiment was restricted to a
+two-puzzle, four-target pilot with depth one on each side and frontier cap 16
+to test whether a direct meeting appeared before implementing integration.
+It found zero intersections, zero routes, and zero wins. The baseline and
+output both validated at **229,062** across all 1,000 puzzles. No generated
+program or code from public solutions was used.
+
+The prototype was removed after review identified an unresolved correctness
+requirement: forward states must preserve the complete dependency DAG when an
+operation uses two derived operands, and a joined chain must be exactly
+replayed to its target before it can be offered to the incumbent DAG
+optimizer. The depth-one pilot provided no evidence to justify increasing
+the frontier budget before those invariants can be implemented and tested.
+This is a neutral research result, not a new authorial candidate.
+
 ## Objective
 
 Build a deterministic, independently implemented solver for Santa 2026 that produces a complete valid submission below the 124,842-instruction reference. The final candidate must be synthesized by this solver and must not be a row-wise merge of public portfolios. Public material may inform algorithm design and benchmarking, but its program rows are not candidate inputs to the authorial run.

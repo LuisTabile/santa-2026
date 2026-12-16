@@ -16,7 +16,7 @@ The best submitted public-portfolio solution received a Kaggle public score of *
 
 ### Authorial experiment results
 
-The table highlights experiments that changed a fully validated 1,000-puzzle candidate, dated against the corresponding commit history. Work began on December 9 with the solver and validator foundation; the first full scored-set authorial results were recorded on December 10. The repository has commits on every day from December 9 through December 16, 2026. Suffixes such as `20261215`, `20261216`, and `20261224` identify search seeds, not experiment dates. Historical CSV artifacts are not retained in the repository. The linked research plan documents methods and reproduction.
+The table records selected experiments that changed or evaluated a fully validated 1,000-puzzle candidate, dated against the corresponding commit history. Work began on December 9 with the solver and validator foundation; the first full scored-set authorial results were recorded on December 10. The repository has commits on every day from December 9 through December 16, 2026. Suffixes such as `20261215`, `20261216`, and `20261224` identify search seeds, not experiment dates. Historical CSV artifacts are not retained in the repository. The linked research plan documents methods and reproduction.
 | Date recorded | Experiment | Instructions | Saved | Details |
 |---|---|---:|---:|---|
 | Dec 10, 2026 | Base-128 authorial synthesis | 368,703 → **317,754** | 50,949 | [Method and reproduction](docs/authorial-solver-plan.md#radix-and-reverse-anchor-history) |
@@ -70,6 +70,7 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 16, 2026 | Structure-ranked authorial DAG recombination (32 puzzles) | 229,070 → **229,067** | 3 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Cost-weighted structural recombination (32 puzzles) | 229,064 → **229,062** | 2 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Bounded exact register-state BFS (11 puzzles) | 229,062 → **229,062** | 0 | [Method and reproduction](docs/authorial-solver-plan.md#bounded-exact-register-state-search) |
+| Dec 16, 2026 | Fresh forward target-guided beam pilot (2 puzzles) | 229,062 → **229,062** | 0 | [Method and results](docs/authorial-solver-plan.md#fresh-forward-target-guided-beam-pilot) |
 | Dec 16, 2026 | Complementarity-ranked DAG recombination (8 puzzles) | 229,067 → **229,064** | 3 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 
 ### Verified public portfolio merge

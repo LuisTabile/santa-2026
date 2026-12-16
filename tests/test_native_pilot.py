@@ -12,6 +12,7 @@ from scripts.run_checkpointed_native_pilot import select_checkpointed_sample
 from scripts.run_authorial_candidate_graph_pilot import (
     optimize_one,
     order_candidate_programs,
+    resolve_alternate_paths,
     select_explicit_sample,
 )
 from scripts.run_group_rebuild_pilot import (
@@ -444,6 +445,14 @@ class GraphProducerRestartTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Unknown scored puzzle IDs"):
             select_explicit_sample(puzzles, ["missing"])
+
+    def test_explicit_alternates_override_the_default_catalog(self) -> None:
+        from pathlib import Path
+
+        explicit = [Path("local.csv")]
+
+        self.assertEqual(resolve_alternate_paths(explicit, baseline_only=False), explicit)
+        self.assertEqual(resolve_alternate_paths(None, baseline_only=True), [])
 
 
 class IterativeGraphRewriteTests(unittest.TestCase):

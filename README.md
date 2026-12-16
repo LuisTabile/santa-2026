@@ -76,6 +76,7 @@ The table records selected experiments that changed or evaluated a fully validat
 | Dec 16, 2026 | Live-range beam continuation (2-puzzle paired ablation) | 229,054 → **229,043** | 11 | [Method and reproduction](docs/authorial-live-range-continuation.md) |
 | Dec 16, 2026 | Bounded distributive DAG factoring (12 puzzles) | 229,054 → **229,054** | 0 | [Method and reproduction](docs/authorial-algebraic-factoring.md) |
 | Dec 16, 2026 | Opportunity-ranked distributive factoring (8 puzzles) | 229,043 → **229,041** | 2 | [Method and reproduction](docs/authorial-algebraic-factoring.md#opportunity-ranked-sweep) |
+| Dec 16, 2026 | Indexed reverse quotient-lift pilot (3 puzzles) | 229,041 → **229,041** | 0 | [Method and results](docs/authorial-indexed-reverse-lift.md) |
 | Dec 16, 2026 | Complementarity-ranked DAG recombination (8 puzzles) | 229,067 → **229,064** | 3 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 
 ### Verified public portfolio merge

@@ -99,6 +99,17 @@ def select_explicit_sample(puzzles, puzzle_ids: list[str]):
     return [puzzle for puzzle in puzzles if puzzle.puzzle_id in requested_ids]
 
 
+def resolve_alternate_paths(
+    explicit_paths: list[Path] | None,
+    *,
+    baseline_only: bool,
+) -> list[Path]:
+    """Use explicit sources when supplied, otherwise use the default catalog."""
+    if explicit_paths:
+        return list(explicit_paths)
+    return [] if baseline_only else list(ALTERNATE_PATHS)
+
+
 def order_candidate_programs(programs, puzzle_id: str, seed: int, restart: int):
     """Return a deterministic producer-source ordering for one graph restart."""
     ordered = list(programs)
@@ -165,10 +176,9 @@ def run_pilot(args: argparse.Namespace) -> None:
     puzzles = load_puzzles(PUZZLES_PATH)
     baseline_path = args.baseline or BASELINE_PATH
     output_path = args.output or OUTPUT_PATH
-    alternate_paths = (
-        []
-        if args.baseline_only
-        else [*ALTERNATE_PATHS, *(args.alternate or [])]
+    alternate_paths = resolve_alternate_paths(
+        args.alternate,
+        baseline_only=args.baseline_only,
     )
     baseline = read_submission(baseline_path)
     puzzle_ids = {puzzle.puzzle_id for puzzle in puzzles}

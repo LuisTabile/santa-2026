@@ -498,6 +498,36 @@ The current authorial candidate is **229,067**. The score remains far above
 the strict objective, so further work should improve both route generation
 and the structural ranking signal.
 
+### Complementarity-ranked graph recombination
+
+A separate ranking signal measured intermediate-value complementarity among
+three local authorial programs per puzzle: the incumbent, the expanded local
+graph union, and the prior MILP rewrite output. For each program, terminal
+register values were replayed; starting values and required targets were
+removed. Puzzles outside the top 384 by cost were ranked by incumbent length
+times the count of helper values not common to all three programs. The top
+32 were selected. To respect shared host memory, synthesis ran with two
+workers, two source-order restarts, 2-second MILP calls, and bounded internal
+rewrite catalogs (128 anchors, eight producers).
+
+An eight-puzzle pilot improved one case (`scored_0935`, 271 to 268), saving
+three instructions. The complete candidate replay-validated at **229,064**
+across all 1,000 puzzles, 104,222 above the 124,842 reference. This is an
+authorial local result; no public solution rows were used. The explicit
+sources override the default source catalog, which makes this run
+reproducible in a clean checkout with only the named artifacts.
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-union-structural-pilot-seed20261306.csv --output artifacts/authorial-graph-union-complementarity-pilot-seed20261308.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --hard-count 1 --hard-offset 0 --random-count 0 --seed 20261308 --producer-order-restarts 2 --rewrite-rounds 2 --workers 2 --strategy milp --milp-time-limit 2 --two-step --internal-rewrites --internal-anchor-limit 128 --internal-producer-limit 8 --two-step-anchor-limit 128 --producer-search-limit 4 --include-id scored_0935 --include-id scored_0936 --include-id scored_0413 --include-id scored_0206 --include-id scored_0351 --include-id scored_0407 --include-id scored_0384
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-complementarity-pilot-seed20261308.csv
+python -m unittest discover -s tests -p "test_native_pilot.py" -q
+```
+
+The graph pilot now uses explicit `--alternate` paths as its exact source
+catalog; when none are specified, it retains the historical default catalog.
+Unit tests cover both source-selection behavior and explicit sample ID
+selection. The current candidate is **229,064** instructions.
+
 ### Evaluated experiment: positional-radix native fallback
 
 Native trace output on the five longest authorial programs showed repeated

@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **229,072 instructions** across all 1,000 scored puzzles. December 16 native-search continuation and full-set sweeps reduced the validated 233,024-instruction checkpoint by 3,952. It remains **104,230 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **229,070 instructions** across all 1,000 scored puzzles. December 16 native-search continuation and full-set sweeps reduced the validated 233,024-instruction checkpoint by 3,954. It remains **104,228 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -65,6 +65,7 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 16, 2026 | Scaled-difference hard-puzzle ablation (80 puzzles) | 229,118 → 229,118 | 0 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Authorial DAG recombination (cost ranks 129–192) | 229,118 → **229,093** | 25 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Authorial DAG recombination (cost ranks 193–256) | 229,093 → **229,072** | 21 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | Authorial DAG recombination (cost ranks 257–320) | 229,072 → **229,070** | 2 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 
 ### Verified public portfolio merge
 

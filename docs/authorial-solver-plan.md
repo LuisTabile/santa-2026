@@ -441,6 +441,20 @@ The four graph-recombination bands have covered cost ranks 1–256 and saved
 101 instructions in total. The best authorial candidate is now
 **229,072 instructions**; the target remains open.
 
+A fifth pass covered incumbent cost ranks 257–320 using the same two local
+DAG alternates and bounded MILP/rewrite configuration. Two puzzles improved
+by one instruction each, saving two total. The output replay-validated at
+**229,070** across all 1,000 puzzles and remains 104,228 above the reference.
+Reproduce with:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-union-nextband2-seed20261303.csv --output artifacts/authorial-graph-union-band257-320-seed20261304.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --hard-count 64 --hard-offset 256 --random-count 0 --seed 20261304 --producer-order-restarts 2 --rewrite-rounds 2 --workers 8 --strategy milp --milp-time-limit 3 --two-step --internal-rewrites --internal-anchor-limit 192 --internal-producer-limit 12 --two-step-anchor-limit 192 --producer-search-limit 5
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-band257-320-seed20261304.csv
+```
+
+Across the five recombination bands (cost ranks 1–320), the search saved
+103 instructions. The authorial objective remains open at **229,070**.
+
 ### Evaluated experiment: positional-radix native fallback
 
 Native trace output on the five longest authorial programs showed repeated

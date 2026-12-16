@@ -201,6 +201,20 @@ class SolverTests(unittest.TestCase):
         for program in replayable:
             self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({11}))
 
+    def test_value_dag_compactor_validates_schedule_beam_limits(self) -> None:
+        puzzle = Puzzle("beam-limit-validation", (2,), (4,), 10)
+        program = [Instruction("*", 0, 0, 1)]
+
+        with self.assertRaisesRegex(ValueError, "Schedule beam width"):
+            ValueDagCompactor.optimize_candidates(
+                puzzle, (program,), schedule_beam_width=-1
+            )
+        with self.assertRaisesRegex(ValueError, "Schedule beam width"):
+            ValueDagCompactor.optimize_candidates(
+                puzzle, (program,), schedule_beam_width=1,
+                schedule_layer_state_limit=0,
+            )
+
     def test_value_dag_compactor_can_select_a_shorter_alternate_producer(self) -> None:
         puzzle = Puzzle("alternate-value-producer", (2, 3, 10), (7, 70), 100)
         program = [

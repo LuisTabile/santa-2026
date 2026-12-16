@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **229,054 instructions** across all 1,000 scored puzzles. December 16 native-search continuation and full-set sweeps reduced the validated 233,024-instruction checkpoint by 3,970. It remains **104,212 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **229,043 instructions** across all 1,000 scored puzzles. December 16 native-search continuation and full-set sweeps reduced the validated 233,024-instruction checkpoint by 3,981. It remains **104,201 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -73,6 +73,7 @@ The table records selected experiments that changed or evaluated a fully validat
 | Dec 16, 2026 | Fresh forward target-guided beam pilot (2 puzzles) | 229,062 → **229,062** | 0 | [Method and results](docs/authorial-solver-plan.md#fresh-forward-target-guided-beam-pilot) |
 | Dec 16, 2026 | Live-range topological schedule beam (7/10 puzzles completed) | 229,062 → **229,054** | 8 | [Method and reproduction](docs/authorial-live-range-scheduler.md) |
 | Dec 16, 2026 | Shared-value lookahead census (4 puzzles) | 229,054 → **229,054** | 0 | [Method and results](docs/authorial-shared-value-lookahead.md#bounded-opportunity-census) |
+| Dec 16, 2026 | Live-range beam continuation (2-puzzle paired ablation) | 229,054 → **229,043** | 11 | [Method and reproduction](docs/authorial-live-range-continuation.md) |
 | Dec 16, 2026 | Complementarity-ranked DAG recombination (8 puzzles) | 229,067 → **229,064** | 3 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 
 ### Verified public portfolio merge

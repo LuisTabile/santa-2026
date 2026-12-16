@@ -9,7 +9,7 @@ from unittest.mock import patch
 from santa_elf.models import Instruction, Puzzle
 from santa_elf.simulator import simulate
 from scripts.run_checkpointed_native_pilot import select_checkpointed_sample
-from scripts.run_authorial_candidate_graph_pilot import order_candidate_programs
+from scripts.run_authorial_candidate_graph_pilot import optimize_one, order_candidate_programs
 from scripts.run_group_rebuild_pilot import (
     rank_intermediate_values,
     rebuild_with_anchors,
@@ -424,6 +424,45 @@ class GraphProducerRestartTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(sorted(first), sorted(programs))
         self.assertNotEqual(first, order_candidate_programs(programs, "scored_1", 91, 2))
+
+
+class IterativeGraphRewriteTests(unittest.TestCase):
+    """Ensure a shorter compiled graph becomes a source in the next round."""
+
+    def test_next_round_reuses_the_previous_candidate(self) -> None:
+        puzzle = Puzzle("iterative_rewrite", (1, 2), (3,), 100)
+        incumbent = [
+            Instruction("+", 0, 1, 2),
+            Instruction("+", 0, 0, 3),
+        ]
+        shorter = [Instruction("+", 0, 1, 2)]
+
+        with patch(
+            "scripts.run_authorial_candidate_graph_pilot.ValueDagCompactor.optimize_candidates",
+            side_effect=[shorter, shorter],
+        ) as optimize:
+            result = optimize_one(
+                (
+                    puzzle,
+                    [incumbent],
+                    "milp",
+                    1.0,
+                    False,
+                    False,
+                    128,
+                    8,
+                    128,
+                    2,
+                    1,
+                    2,
+                    20261285,
+                )
+            )
+
+        self.assertEqual(optimize.call_count, 2)
+        second_round_sources = optimize.call_args_list[1].args[1]
+        self.assertIn(shorter, second_round_sources)
+        self.assertEqual(result, ("iterative_rewrite", shorter, 1, 2))
 
 
 if __name__ == "__main__":

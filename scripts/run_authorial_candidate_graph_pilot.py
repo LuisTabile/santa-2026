@@ -111,27 +111,39 @@ def optimize_one(job: tuple) -> tuple[str, list, int, int]:
         two_step_anchor_limit,
         producer_search_limit,
         producer_order_restarts,
+        rewrite_rounds,
         seed,
     ) = job
     candidate = list(candidate_programs[0])
-    for restart in range(producer_order_restarts):
-        ordered_programs = order_candidate_programs(
-            candidate_programs, puzzle.puzzle_id, seed, restart
-        )
-        trial = ValueDagCompactor.optimize_candidates(
-            puzzle,
-            ordered_programs,
-            search_two_step_target_recipes=search_two_step,
-            search_internal_rewrites=search_internal,
-            internal_anchor_limit=internal_anchor_limit,
-            internal_producer_limit=internal_producer_limit,
-            two_step_anchor_limit=two_step_anchor_limit,
-            producer_search_limit=producer_search_limit,
-            producer_strategy=strategy,
-            milp_time_limit=time_limit,
-        )
-        if len(trial) < len(candidate):
-            candidate = trial
+    for round_index in range(rewrite_rounds):
+        sources = [*candidate_programs]
+        if candidate not in sources:
+            sources.append(candidate)
+        round_candidate = candidate
+        for restart in range(producer_order_restarts):
+            ordered_programs = order_candidate_programs(
+                sources,
+                puzzle.puzzle_id,
+                seed + round_index * producer_order_restarts,
+                restart,
+            )
+            trial = ValueDagCompactor.optimize_candidates(
+                puzzle,
+                ordered_programs,
+                search_two_step_target_recipes=search_two_step,
+                search_internal_rewrites=search_internal,
+                internal_anchor_limit=internal_anchor_limit,
+                internal_producer_limit=internal_producer_limit,
+                two_step_anchor_limit=two_step_anchor_limit,
+                producer_search_limit=producer_search_limit,
+                producer_strategy=strategy,
+                milp_time_limit=time_limit,
+            )
+            if len(trial) < len(round_candidate):
+                round_candidate = trial
+        if len(round_candidate) >= len(candidate):
+            break
+        candidate = round_candidate
     result = simulate(puzzle, candidate)
     if result.covered_targets != frozenset(puzzle.targets):
         raise AssertionError(f"Graph union lost target coverage for {puzzle.puzzle_id}")
@@ -189,6 +201,7 @@ def run_pilot(args: argparse.Namespace) -> None:
             args.two_step_anchor_limit,
             args.producer_search_limit,
             args.producer_order_restarts,
+            args.rewrite_rounds,
             args.seed,
         )
         for puzzle in sample
@@ -240,6 +253,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--random-count", type=int, default=10)
     parser.add_argument("--seed", type=int, default=20261326)
     parser.add_argument("--producer-order-restarts", type=int, default=1)
+    parser.add_argument("--rewrite-rounds", type=int, default=1)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--strategy", choices=("greedy", "milp"), default="greedy")
     parser.add_argument("--milp-time-limit", type=float, default=10.0)
@@ -274,6 +288,7 @@ def parse_args() -> argparse.Namespace:
         or args.two_step_anchor_limit < 1
         or args.producer_search_limit < 1
         or args.producer_order_restarts < 1
+        or args.rewrite_rounds < 1
     ):
         parser.error("hard-count and workers must be positive; random-count cannot be negative")
     return args

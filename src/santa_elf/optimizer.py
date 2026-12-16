@@ -145,6 +145,10 @@ class ValueDagCompactor:
         *,
         search_two_step_target_recipes: bool = False,
         search_internal_rewrites: bool = False,
+        search_distributive_factoring: bool = False,
+        distributive_factor_limit: int = 64,
+        distributive_helper_limit: int = 32,
+        distributive_pair_limit: int = 10_000,
         internal_anchor_limit: int = 128,
         internal_producer_limit: int = 8,
         two_step_anchor_limit: int = 256,
@@ -165,6 +169,17 @@ class ValueDagCompactor:
             raise ValueError("Target-recipe search flag must be boolean")
         if not isinstance(search_internal_rewrites, bool):
             raise ValueError("Internal-rewrite search flag must be boolean")
+        if not isinstance(search_distributive_factoring, bool):
+            raise ValueError("Distributive-factoring search flag must be boolean")
+        if any(
+            isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
+            for limit in (
+                distributive_factor_limit,
+                distributive_helper_limit,
+                distributive_pair_limit,
+            )
+        ):
+            raise ValueError("Distributive-factoring search limits must be positive integers")
         if (
             isinstance(two_step_anchor_limit, bool)
             or not isinstance(two_step_anchor_limit, int)
@@ -222,6 +237,16 @@ class ValueDagCompactor:
                 puzzle.value_limit,
                 anchor_limit=internal_anchor_limit,
                 producer_limit=internal_producer_limit,
+            )
+        if search_distributive_factoring:
+            ValueDagCompactor._add_distributive_factor_rewrites(
+                nodes,
+                producers,
+                value_to_node,
+                puzzle.value_limit,
+                rewrite_limit=distributive_factor_limit,
+                helper_limit=distributive_helper_limit,
+                pair_limit=distributive_pair_limit,
             )
         if producer_strategy == "milp":
             milp_candidate = ValueDagCompactor._optimize_candidate_graph_milp(
@@ -576,6 +601,142 @@ class ValueDagCompactor:
             )[:producer_limit]
             if ranked:
                 producers.setdefault(node_id, []).extend(ranked)
+
+    @staticmethod
+    def _add_distributive_factor_rewrites(
+        nodes: list[_ValueNode],
+        producers: dict[int, list[_ValueProducer]],
+        value_to_node: dict[int, int],
+        value_limit: int,
+        *,
+        rewrite_limit: int = 64,
+        helper_limit: int = 32,
+        pair_limit: int = 10_000,
+    ) -> int:
+        """Add bounded internal rewrites for ``x*y +/- x*z`` patterns.
+
+        The rewrite creates an authorial helper node for ``y +/- z`` when
+        needed, then offers ``x*helper`` as an alternative producer for the
+        existing sum or difference node. Producer selection later rejects any
+        dependency cycle, and compilation validates register allocation.
+        """
+        if any(
+            isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
+            for limit in (rewrite_limit, helper_limit, pair_limit)
+        ):
+            raise ValueError("Distributive-factoring search limits must be positive integers")
+
+        candidates: set[tuple[int, int, int, _ValueProducer]] = set()
+        pair_checks = 0
+        source_node_count = len(nodes)
+        for node_id in range(source_node_count):
+            for sum_producer in tuple(producers.get(node_id, ())):
+                if sum_producer.operator not in {"+", "-"}:
+                    continue
+                left_producers = tuple(producers.get(sum_producer.left, ()))
+                right_producers = tuple(producers.get(sum_producer.right, ()))
+                for left_producer in left_producers:
+                    if left_producer.operator != "*":
+                        continue
+                    for right_producer in right_producers:
+                        if right_producer.operator != "*":
+                            continue
+                        if pair_checks >= pair_limit:
+                            break
+                        pair_checks += 1
+                        common = set((left_producer.left, left_producer.right)) & set(
+                            (right_producer.left, right_producer.right)
+                        )
+                        for shared_node in common:
+                            left_factor = (
+                                left_producer.right
+                                if left_producer.left == shared_node
+                                else left_producer.left
+                            )
+                            right_factor = (
+                                right_producer.right
+                                if right_producer.left == shared_node
+                                else right_producer.left
+                            )
+                            left_factor_value = nodes[left_factor].value
+                            right_factor_value = nodes[right_factor].value
+                            if sum_producer.operator == "+":
+                                helper_value = left_factor_value + right_factor_value
+                                helper_producer = _ValueProducer(
+                                    "+", *sorted((left_factor, right_factor))
+                                )
+                            else:
+                                if left_factor_value <= right_factor_value:
+                                    continue
+                                helper_value = left_factor_value - right_factor_value
+                                helper_producer = _ValueProducer(
+                                    "-", left_factor, right_factor
+                                )
+                            if not 1 <= helper_value <= value_limit:
+                                continue
+                            if nodes[shared_node].value * helper_value != nodes[node_id].value:
+                                continue
+                            helper_node = value_to_node.get(helper_value)
+                            if helper_node == node_id:
+                                continue
+                            candidates.add(
+                                (
+                                    node_id,
+                                    helper_value,
+                                    shared_node,
+                                    helper_producer,
+                                )
+                            )
+                    if pair_checks >= pair_limit:
+                        break
+                if pair_checks >= pair_limit:
+                    break
+            if pair_checks >= pair_limit:
+                break
+
+        added = 0
+        new_helpers = 0
+        for node_id, helper_value, shared_node, helper_producer in sorted(
+            candidates,
+            key=lambda item: (
+                item[0], item[1], item[3].operator, item[3].left, item[3].right
+            ),
+        ):
+            if added >= rewrite_limit:
+                break
+            helper_node = value_to_node.get(helper_value)
+            if helper_node is None:
+                if added >= rewrite_limit or new_helpers >= helper_limit:
+                    continue
+                helper_node = len(nodes)
+                nodes.append(
+                    _ValueNode(
+                        helper_value,
+                        helper_producer.operator,
+                        helper_producer.left,
+                        helper_producer.right,
+                    )
+                )
+                value_to_node[helper_value] = helper_node
+                producers[helper_node] = [helper_producer]
+                new_helpers += 1
+            elif nodes[helper_node].operator is not None:
+                options = producers.setdefault(helper_node, [])
+                if helper_producer not in options:
+                    options.append(helper_producer)
+            if helper_node == node_id:
+                continue
+            output_producer = _ValueProducer(
+                "*", *sorted((shared_node, helper_node))
+            )
+            options = producers.setdefault(node_id, [])
+            if output_producer in options:
+                continue
+            if added >= rewrite_limit:
+                continue
+            options.append(output_producer)
+            added += 1
+        return added
 
     @staticmethod
     def _optimize_candidate_graph(

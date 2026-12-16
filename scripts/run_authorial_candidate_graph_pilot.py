@@ -131,6 +131,8 @@ def optimize_one(job: tuple) -> tuple[str, list, int, int]:
         internal_producer_limit,
         two_step_anchor_limit,
         producer_search_limit,
+        schedule_beam_width,
+        schedule_layer_state_limit,
         producer_order_restarts,
         rewrite_rounds,
         seed,
@@ -159,6 +161,8 @@ def optimize_one(job: tuple) -> tuple[str, list, int, int]:
                 producer_search_limit=producer_search_limit,
                 producer_strategy=strategy,
                 milp_time_limit=time_limit,
+                schedule_beam_width=schedule_beam_width,
+                schedule_layer_state_limit=schedule_layer_state_limit,
             )
             if len(trial) < len(round_candidate):
                 round_candidate = trial
@@ -223,6 +227,8 @@ def run_pilot(args: argparse.Namespace) -> None:
             args.internal_producer_limit,
             args.two_step_anchor_limit,
             args.producer_search_limit,
+            args.schedule_beam_width,
+            args.schedule_layer_state_limit,
             args.producer_order_restarts,
             args.rewrite_rounds,
             args.seed,
@@ -255,7 +261,9 @@ def run_pilot(args: argparse.Namespace) -> None:
     print(
         f"AUTHORIAL_GRAPH_UNION baseline={baseline_score} candidate={candidate_score} "
         f"saved={baseline_score - candidate_score} sample={len(sample)} "
-        f"strategy={args.strategy} seconds={time.perf_counter() - start:.2f}",
+        f"strategy={args.strategy} schedule_beam_width={args.schedule_beam_width} "
+        f"schedule_layer_state_limit={args.schedule_layer_state_limit} "
+        f"seconds={time.perf_counter() - start:.2f}",
         flush=True,
     )
 
@@ -291,6 +299,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--two-step-anchor-limit", type=int, default=256)
     parser.add_argument("--producer-search-limit", type=int, default=4)
     parser.add_argument(
+        "--schedule-beam-width", type=int, default=0,
+        help="Enable bounded topological schedule search; zero keeps the two default orders",
+    )
+    parser.add_argument("--schedule-layer-state-limit", type=int, default=256)
+    parser.add_argument(
         "--two-step",
         action="store_true",
         help="Search for one generated helper before each target's final operation",
@@ -316,6 +329,8 @@ def parse_args() -> argparse.Namespace:
         or args.internal_producer_limit < 1
         or args.two_step_anchor_limit < 1
         or args.producer_search_limit < 1
+        or args.schedule_beam_width < 0
+        or args.schedule_layer_state_limit < 1
         or args.producer_order_restarts < 1
         or args.rewrite_rounds < 1
     ):

@@ -308,6 +308,59 @@ The final 229,256-instruction candidate passed full validation across all
 reference, so the authorial objective is still open. Generated CSV artifacts
 remain local under `artifacts/` and are excluded from Git.
 
+A subsequent full-set wider-beam run used that candidate as its baseline and
+reduced the total by 84 instructions to **229,172**. The run used width 128,
+depth 9, 192 seeds, 384 anchors, 64 lift anchors, 500,000 expansions,
+candidate slack 4, candidate limit 16, ascending target order, puzzle beam
+8, parent-diverse retention, a 60-second per-puzzle timeout, and 16 workers.
+Puzzles that timed out retained their incumbent. The resulting CSV passed
+full replay validation across all 1,000 puzzles. Reproduce and validate it
+with:
+
+```powershell
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-random-order-followup-seed20261294.csv --output artifacts/authorial-native-full-wider-beam-seed20261295.csv --hard-count 1 --hard-offset 1000 --random-count 1000 --seed 20261295 --width 128 --depth 9 --seeds 192 --anchors 384 --lift-anchors 64 --expansions 500000 --candidate-slack 4 --candidate-limit 16 --target-orders ascending --puzzle-beams 8 --parent-diverse-beam --puzzle-timeout 60 --workers 16
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-full-wider-beam-seed20261295.csv
+```
+
+This candidate is still 104,330 instructions above the 124,842 reference.
+Generated CSV artifacts remain local under `artifacts/` and are excluded
+from Git.
+
+A high-cost follow-up then tested the 160 longest programs with three target
+orders (ascending, descending, and deterministic randomized), width 192,
+depth 10, 256 seeds, 512 anchors, 64 lift anchors, 750,000 expansions,
+candidate slack 4, candidate limit 20, puzzle beam 8, parent-diverse
+retention, a 45-second timeout, and 16 workers. It completed in 1,352.96
+seconds with zero strict wins. The output retained the incumbent and passed
+full validation at **229,172** across all 1,000 puzzles. This high-budget
+ordering sweep was neutral, so the next search should change the candidate
+construction or objective rather than scale the same settings. Reproduce it
+with:
+
+```powershell
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-full-wider-beam-seed20261295.csv --output artifacts/authorial-native-hard-followup-seed20261296.csv --hard-count 160 --hard-offset 0 --random-count 0 --seed 20261296 --width 192 --depth 10 --seeds 256 --anchors 512 --lift-anchors 64 --expansions 750000 --candidate-slack 4 --candidate-limit 20 --target-orders ascending,descending,random-20261296 --puzzle-beams 8 --parent-diverse-beam --puzzle-timeout 45 --workers 16
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-hard-followup-seed20261296.csv
+```
+
+The neutral native follow-up was followed by an authorial candidate-graph
+recombination pilot on the 64 longest programs. The source catalog consisted
+of the current incumbent plus two locally generated DAG portfolios. MILP
+selection used a four-second limit, two rewrite rounds, three producer-order
+restarts, two-step target recipes, and bounded internal rewrites (256
+anchors, 16 producers, search limit 6), with eight workers. The 64-puzzle
+pilot saved 15 instructions on one puzzle, reducing the full candidate from
+229,172 to **229,157**. The output passed full replay validation across all
+1,000 puzzles. It remains 104,315 instructions above the reference. Reproduce
+and validate it with:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-native-full-wider-beam-seed20261295.csv --output artifacts/authorial-native-graph-union-hardpilot-seed20261297.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --hard-count 64 --hard-offset 0 --random-count 0 --seed 20261297 --producer-order-restarts 3 --rewrite-rounds 2 --workers 8 --strategy milp --milp-time-limit 4 --two-step --internal-rewrites --internal-anchor-limit 256 --internal-producer-limit 16 --two-step-anchor-limit 256 --producer-search-limit 6
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-graph-union-hardpilot-seed20261297.csv
+```
+
+Combined with the neutral 160-puzzle native follow-up, the best authorial
+candidate remains **229,157**. Neither experiment used public solution rows.
+
 ### Evaluated experiment: positional-radix native fallback
 
 Native trace output on the five longest authorial programs showed repeated

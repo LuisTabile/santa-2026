@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **229,256 instructions** across all 1,000 scored puzzles. December 16 native-search continuation and full-set sweeps reduced the validated 233,024-instruction checkpoint by 3,768. It remains **104,414 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **229,157 instructions** across all 1,000 scored puzzles. December 16 native-search continuation and full-set sweeps reduced the validated 233,024-instruction checkpoint by 3,867. It remains **104,315 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -38,8 +38,8 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 14, 2026 | Native-search follow-up batches | 246,733 → 242,441 | 4,292 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-target-order-search) |
 | Dec 14, 2026 | Shared scaled-difference search | 242,438 → 242,210 | 228 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-scaled-differences) |
 | Dec 15, 2026 | Checkpointed native search | 242,210 → 242,182 | 28 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-checkpointed-native-search) |
-| Dec 14, 2026 | Initial authorial graph union | 241,782 → 237,436 | 4,346 | [Method and reproduction](docs/authorial-solver-plan.md#initial-authorial-graph-union) |
-| Dec 14, 2026 | Expanded authorial source catalog | 237,436 → 237,191 | 245 | [Method and reproduction](docs/authorial-solver-plan.md#expanded-authorial-source-catalog) |
+| Dec 15, 2026 | Initial authorial graph union | 241,782 → 237,436 | 4,346 | [Method and reproduction](docs/authorial-solver-plan.md#initial-authorial-graph-union) |
+| Dec 15, 2026 | Expanded authorial source catalog | 237,436 → 237,191 | 245 | [Method and reproduction](docs/authorial-solver-plan.md#expanded-authorial-source-catalog) |
 | Dec 15, 2026 | Parent-diverse native beam continuation | 237,191 → 235,659 | 1,532 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-parent-diverse-native-beam-continuation) |
 | Dec 15, 2026 | Follow-up graph recombination | 235,659 → 235,658 | 1 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-graph-recombination) |
 | Dec 15, 2026 | Full MILP graph-union sweep | 235,657 → 235,510 | 147 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-full-milp-graph-union-sweep) |
@@ -55,7 +55,10 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 16, 2026 | Native reverse-search continuation and sampled sweeps | 233,024 → **232,092** | 932 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Full scored-set native beam sweep | 232,092 → **229,953** | 2,139 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Higher-budget follow-up on 115 improved puzzles | 229,953 → **229,262** | 691 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
-| Dec 16, 2026 | Random-order follow-up on 32 puzzles | 229,262 → **229,256** | 6 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | Random-order follow-up on 32 puzzles | 229,262 → 229,256 | 6 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | Wider-beam full scored-set sweep | 229,256 → **229,172** | 84 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | High-cost native follow-up (160 puzzles) | 229,172 → **229,172** | 0 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | Authorial DAG recombination on 64 high-cost puzzles | 229,172 → **229,157** | 15 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 
 ### Verified public portfolio merge
 

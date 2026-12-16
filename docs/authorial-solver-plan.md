@@ -61,7 +61,8 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 - Ten-second MILP, residual-32 route, input-profile, short multi-order, random schedule, and positional-radix fallback ablations found no gains on the scored samples. A wider random native sample and an oversized anchor search exceeded their practical CPU budgets and were stopped without accepting candidates.
 - A fresh search against the 233,024 checkpoint tested native reverse search on six cases (zero wins), two-product sums on the 24 highest-cost cases (routes on two cases, zero wins), and scaled differences on the 32 highest-cost cases (zero routes). A relaxed shared-difference miner found 519 eligible puzzles, but its top estimated-saving cases included programs of only 100–400 instructions; the first exact synthesis did not improve, and the wider MILP pilot was stopped before a full sample completed. A fresh offset ablation for the 12 hardest puzzles was also stopped after its six workers used more than 90 seconds each without finishing a first candidate. All canceled outputs retained and independently validated the 233,024 baseline; no experiment changed the current checkpoint. The next search should start with cost-aware screening before expensive DAG or expression search.
 - A two-round graph rewrite on the four highest-cost puzzles found no wins in 34.25 seconds. A fresh native beam run with a deterministic randomized target order also found no wins on four hard and four seeded-random puzzles in 44.57 seconds. A depth-20 reverse search with 384 anchors exhausted its one-million-expansion budget at the first layer; a five-million budget with 32 lift anchors took 100.58 seconds on one hard puzzle and found no shorter program. Reducing the lift-anchor set to eight found reverse paths for the targets, but the compiled candidate was still longer than the 539-instruction incumbent (254 instructions worse) after 61.48 seconds. These runs preserve the 233,024 validated full candidate and show that search-path count alone is not a useful selection metric; full-program cost must remain the acceptance criterion.
-- The Python test suite and native Rust tests passed. See the experiment sections below for configurations and reproduction commands.
+- A native reverse-search regression added the inverse of exact division while bounding predecessors by the original target. Six Rust tests passed. A controlled comparison on ten puzzles found 13 extra instructions of savings over the previous binary. Follow-up native search and full scored-set runs reduced the authorial candidate from 233,024 to **229,256**, saving 3,768 in total while still remaining 104,414 above the reference. The exact run progression and configurations are documented below.
+- The Python test suite passed all 123 tests, and the native Rust suite passed all six tests. See the experiment sections below for configurations and reproduction commands.
 - See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-16&until=2026-12-17).
 
 The documented commit history spans December 9–16, 2026, with commits on every date in that interval. Record later experiment outcomes under the date supported by both the run and commit history. Search seed values in artifact names must not be used as dates.
@@ -272,6 +273,40 @@ Reproduce the final one-instruction improvement with:
 python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-freshcost-pilot-seed20261216.csv --output artifacts/authorial-native-winner-ablation-seed20261224.csv --seed 20261224 --hard-count 1 --hard-offset 999 --random-count 0 --include-id scored_0737 --include-id scored_0911 --include-id scored_0495 --width 128 --depth 8 --seeds 192 --anchors 384 --expansions 500000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending,descending --puzzle-beams 4 --parent-diverse-beam --puzzle-timeout 60
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-winner-ablation-seed20261224.csv
 ```
+
+## December 16 native search continuation
+
+The native reverse search now also inverts an exact division by considering
+`current * anchor` as a bounded predecessor. Reverse paths may rise in value,
+but every predecessor must remain below the original target and within the
+puzzle limit. This enables paths such as `90 / 9 = 10; 10 * 32 = 320` while
+keeping the bounded search finite. A regression verifies that a two-step path
+can terminate at an existing anchor through this transition. A controlled
+comparison against the prior binary on ten improved puzzles saved 13 more
+instructions with the new transition; other gains in those runs came from the
+existing native search.
+
+Three sampled continuations reduced the 233,024 checkpoint to 232,092. The
+full 1,000-puzzle native beam sweep then improved 115 programs and saved 2,139
+instructions, reaching 229,953. Reproduce the sweep with:
+
+```powershell
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-native-random-coverage-seed20261291.csv --output artifacts/authorial-native-full-sweep-seed20261292.csv --hard-count 1 --hard-offset 1000 --random-count 1000 --seed 20261292 --width 96 --depth 8 --seeds 160 --anchors 256 --expansions 300000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending --puzzle-beams 4 --parent-diverse-beam --puzzle-timeout 60 --workers 16
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-full-sweep-seed20261292.csv
+```
+
+A higher-budget follow-up on those 115 winners improved 70 and saved 691
+instructions, producing 229,262. Its parameters were width 192, depth 10,
+256 seeds, 512 anchors, 750,000 expansions, candidate slack 4, candidate
+limit 20, puzzle beam 8, and a 120-second per-puzzle timeout. Two randomized
+target orders on the 32 largest winners saved only six more instructions in
+720.22 seconds (three puzzles); many runs hit their 90-second timeout. This
+random-order profile is not worth scaling under the tested CPU budget.
+
+The final 229,256-instruction candidate passed full validation across all
+1,000 scored puzzles. It remains 104,414 instructions above the 124,842
+reference, so the authorial objective is still open. Generated CSV artifacts
+remain local under `artifacts/` and are excluded from Git.
 
 ### Evaluated experiment: positional-radix native fallback
 

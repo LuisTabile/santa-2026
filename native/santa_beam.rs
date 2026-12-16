@@ -724,6 +724,7 @@ fn search_target(
                     reverse_predecessors(state.value, anchor.value, limit)
                 {
                     accept_predecessor(
+                        target,
                         state,
                         previous_value,
                         anchor.expression_id,
@@ -770,6 +771,7 @@ fn search_target(
                             continue;
                         }
                         accept_predecessor(
+                            target,
                             state,
                             previous_value,
                             factor.expression_id,
@@ -843,6 +845,7 @@ fn search_target(
 
 #[allow(clippy::too_many_arguments)]
 fn accept_predecessor(
+    root_target: i64,
     state: &FrontierState,
     previous_value: i64,
     anchor_expression: usize,
@@ -895,7 +898,7 @@ fn accept_predecessor(
         }
         return;
     }
-    if previous_value >= state.value
+    if previous_value >= root_target
         || visited.get(&previous_value).is_some_and(|&prior_cost| prior_cost <= next_cost)
         || best_cost.is_some_and(|incumbent| {
             next_cost > incumbent.saturating_add(config.candidate_slack)
@@ -1003,6 +1006,9 @@ fn reverse_predecessors(value: i64, anchor: i64, limit: i64) -> Vec<(i64, Operat
         if previous < value {
             result.push((previous, Operator::Multiply, false));
         }
+    }
+    if value <= limit / anchor {
+        result.push((value * anchor, Operator::Divide, false));
     }
     if anchor % value == 0 {
         let previous = anchor / value;
@@ -1639,6 +1645,63 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reverse_search_inverts_exact_division_with_a_bounded_larger_predecessor() {
+        let root_target = 320;
+        let first_step = reverse_predecessors(root_target, 32, 1_000);
+        assert!(first_step.contains(&(10, Operator::Multiply, false)));
+
+        let second_step = reverse_predecessors(10, 9, 1_000);
+        assert!(second_step.contains(&(90, Operator::Divide, false)));
+        assert!(90 < root_target);
+        assert!(reverse_predecessors(10, 100, 1_000)
+            .iter()
+            .all(|(predecessor, _, _)| *predecessor <= 1_000));
+    }
+
+    #[test]
+    fn reverse_search_can_reach_an_anchor_through_exact_division() {
+        let mut dag = ValueDag::default();
+        let ids = [9, 32, 90].map(|value| dag.add_start(value));
+        let mut catalog = ExpressionCatalog::default();
+        let expression_ids = ids.map(|node_id| catalog.add_global(&dag, node_id, 0));
+        let mut anchors: Vec<Anchor> = expression_ids
+            .iter()
+            .map(|&expression_id| {
+                let expression = &catalog.expressions[expression_id];
+                Anchor {
+                    expression_id,
+                    value: expression.value,
+                    rank: anchor_rank(320, expression),
+                }
+            })
+            .collect();
+        anchors.sort_by_key(|anchor| anchor.rank);
+        let config = SearchConfig {
+            beam_width: 64,
+            max_depth: 2,
+            seed_limit: 0,
+            anchor_limit: 64,
+            lift_anchor_limit: 0,
+            expansion_limit: 10_000,
+            candidate_slack: 2,
+            candidate_limit: 8,
+            puzzle_beam_width: 1,
+            checkpoint_interval: 0,
+            parent_diverse_beam: false,
+            radix_fallbacks: false,
+            trace: false,
+        };
+
+        let paths = search_target(320, &catalog, &anchors, 1_000, config);
+
+        assert!(paths.iter().any(|path| {
+            path.terminal_expression == expression_ids[2]
+                && path.reverse_steps.len() == 2
+                && path.total_cost == 2
+        }));
+    }
 
     #[test]
     fn parent_diverse_beam_keeps_best_child_per_parent_before_global_fill() {

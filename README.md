@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **233,024 instructions** across all 1,000 scored puzzles. The December 16 full DAG-MILP rewrite sweep reduced its validated 233,965-instruction baseline by 941. It remains **108,182 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **229,256 instructions** across all 1,000 scored puzzles. December 16 native-search continuation and full-set sweeps reduced the validated 233,024-instruction checkpoint by 3,768. It remains **104,414 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -52,6 +52,10 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 15, 2026 (seeds 20261249–20261254) | Checkpointed parallel native search | 235,024 → **234,970** | 54 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-checkpointed-parallel-native-search) |
 | Dec 15, 2026 (seeds 20261255–20261261) | Native beam and local DAG continuation | 234,970 → **234,544** | 426 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-native-beam-and-dag-continuation) |
 | Dec 16, 2026 (seed 20261274) | Full authorial DAG-MILP rewrite sweep | 233,965 → **233,024** | 941 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-full-authorial-dag-milp-rewrite-sweep) |
+| Dec 16, 2026 | Native reverse-search continuation and sampled sweeps | 233,024 → **232,092** | 932 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | Full scored-set native beam sweep | 232,092 → **229,953** | 2,139 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | Higher-budget follow-up on 115 improved puzzles | 229,953 → **229,262** | 691 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | Random-order follow-up on 32 puzzles | 229,262 → **229,256** | 6 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 
 ### Verified public portfolio merge
 

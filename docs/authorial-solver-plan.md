@@ -49,6 +49,7 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 - Three native-beam follow-ups saved 7, 8, and 1 instructions, reaching **235,484**; full replay validation passed all 1,000 puzzles. Their artifact suffixes (`seed20261215`, `seed20261216`, and `seed20261224`) are random-search seeds, not execution dates; these runs are recorded here under their December 15 execution/commit date.
 - Shared-DAG cone cost accounting and nine high-budget native-beam batches saved another 443 instructions, reaching **235,041**. The final candidate replayed all 1,000 puzzles successfully. Seeds `20261235`–`20261243` are deterministic search seeds, not dates.
 - Parallel native-search pilots and focused follow-ups saved 17 more instructions, reaching 235,024. Checkpointed parallel follow-ups then saved 54 instructions, reaching **234,970**. This remains 110,128 above the reference; seeds are deterministic search seeds, not dates.
+- New native-beam samples, a local candidate-DAG recombination pilot, and a hard-slice follow-up saved a further 426 instructions, reaching **234,544**. A deeper top-eight beam sweep and a product-sum route pilot were neutral. The best candidate remains 109,702 above the reference; see the continuation section for exact configurations.
 - Ten-second MILP, residual-32 route, input-profile, short multi-order, random schedule, and positional-radix fallback ablations found no gains on the scored samples. A wider random native sample and an oversized anchor search exceeded their practical CPU budgets and were stopped without accepting candidates.
 - The Python test suite and native Rust tests passed. See the experiment sections below for configurations and reproduction commands.
 
@@ -189,6 +190,41 @@ above the 124,842 reference. The CSV artifacts are generated locally and are
 excluded from Git. The timeout checkpoint parser has regression coverage for
 preserving complete lines while rejecting a truncated final line in strict
 mode.
+
+## Evaluated experiment: native-beam and DAG continuation
+
+Searches continued from the replay-validated 234,970 checkpoint using only
+locally synthesized programs. Each native candidate was replayed before
+acceptance; each output retained the shorter of the incumbent and candidate.
+The independent full-candidate validator confirmed the final 234,544 total.
+
+| Seed / run | Sample and configuration | Candidate instructions | Result |
+|---|---|---:|---|
+| 20261255 | One hard + 31 random; width 64, orders ascending/descending, beams 2/4, 45-second timeout | 234,970 → 234,964 | Saved 6 on `scored_0408` |
+| 20261256 | Hard offset 32 + 31 random; width 128, ascending/descending, beams 2/4, 60-second timeout | 234,964 → 234,886 | Saved 78 across five puzzles |
+| 20261257 | Five prior winners; width 256, four target orders, beams 2/4/8, 90-second timeout | 234,886 → 234,878 | Saved 8 across four puzzles |
+| 20261258 | Hard offset 16 + 63 random; width 64, ascending/balanced-radix-cost, beams 1/2/4 | 234,878 → 234,616 | Saved 262 across ten puzzles |
+| 20261259 | Hard offset 80 + 39 random; width 64, two seeded-random orders plus ascending/balanced-radix-cost, beams 1/2 | 234,616 → 234,553 | Saved 63 across three puzzles |
+| DAG recombination, seed 20261260 | Eight hard + 24 random; greedy union of local artifacts with two-step/internal rewrites and two producer-order restarts | 234,553 → 234,545 | Saved 8 on `scored_0269` |
+| Hard slice, seed 20261261 | 32 hardest + 32 random; width 64, ascending/balanced-radix-cost, beams 1/2 | 234,545 → 234,544 | Saved 1 on `scored_0085` |
+| Deep top-eight, seed 20261262 | Eight highest-cost cases; width 256, three target orders, beams 4/8/12, 180-second timeout | 234,544 → 234,544 | No strict wins after 671.64 seconds |
+| Product-sum routes, seed 20261262 | Six route-eligible highest-cost cases; residual 1,024, 40 hubs, 16 routes per target | 234,544 → 234,544 | No strict wins |
+
+The best file is `artifacts/authorial-native-beam-hard-slice-seed20261261.csv`.
+Reproduce its final hard-slice step from the locally generated DAG candidate
+with:
+
+```powershell
+python scripts/run_native_beam_pilot.py --baseline artifacts/authorial-graph-union-followup-seed20261260.csv --output artifacts/authorial-native-beam-hard-slice-seed20261261.csv --seed 20261261 --hard-count 32 --hard-offset 0 --random-count 32 --width 64 --depth 7 --seeds 128 --anchors 256 --lift-anchors 0 --expansions 300000 --candidate-slack 3 --candidate-limit 16 --target-orders ascending,balanced-radix-cost --puzzle-beams 1,2 --parent-diverse-beam --puzzle-timeout 45 --workers 16 --checkpoint-interval 8
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-beam-hard-slice-seed20261261.csv
+```
+
+The full CSV passed exact validation for all 1,000 puzzles at **234,544**
+instructions, 109,702 above the 124,842 reference. Wider/deeper native settings
+did not improve the top eight in the tested budget, and the product-sum route
+pilot was neutral. These outcomes are recorded to distinguish measured gains
+from explored but unsuccessful paths. Generated CSV artifacts remain local
+and are excluded from Git.
 
 Reproduce the strict improvement on top of the best candidate with:
 

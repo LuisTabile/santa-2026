@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **234,970 instructions** across all 1,000 scored puzzles. It is fully replay-validated. Checkpointed native-beam search and parallel follow-ups reduced the previous 235,484 candidate by 514 instructions. It remains **110,128 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **234,544 instructions** across all 1,000 scored puzzles. It is fully replay-validated. Native-beam continuation and local DAG recombination reduced the previous 234,970 candidate by 426 instructions. It remains **109,702 above** the 124,842 reference. This is a local candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -47,6 +47,7 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 15, 2026 (seeds 20261235–20261243) | Shared-DAG cost and high-budget beam continuation | 235,484 → **235,041** | 443 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-dag-cost-and-high-budget-beam-continuation) |
 | Dec 15, 2026 (seeds 20261244–20261248) | Parallel native-search follow-ups | 235,041 → 235,024 | 17 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-parallel-native-search-coverage) |
 | Dec 15, 2026 (seeds 20261249–20261254) | Checkpointed parallel native search | 235,024 → **234,970** | 54 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-checkpointed-parallel-native-search) |
+| Dec 15, 2026 (seeds 20261255–20261261) | Native beam and local DAG continuation | 234,970 → **234,544** | 426 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-native-beam-and-dag-continuation) |
 
 ### Verified public portfolio merge
 
@@ -85,4 +86,4 @@ The solver added pressure-aware DAG scheduling, producer rewrites, two-step targ
 Native-search batches and follow-ups, shared scaled differences, and checkpointed search improved the authorial candidate. Parent-diverse search and graph recombination further reduced the score. See the experiment table for dated full-candidate results and the [December 14 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-14&until=2026-12-15).
 ### Project work (December 15, 2026)
 
-The full MILP graph-union sweep and shared target-difference search brought the authorial candidate to 235,500. Three native-beam follow-ups reached 235,484. Shared-DAG cost accounting and nine high-budget batches saved 443 instructions, reaching 235,041. Parallel coverage saved 17 more; checkpointed parallel search saved another 54, reaching **234,970**, replay-validated across all 1,000 puzzles. Details and reproduction steps are linked in the table above and [research plan](docs/authorial-solver-plan.md).
+The full MILP graph-union sweep and shared target-difference search brought the authorial candidate to 235,500. Three native-beam follow-ups reached 235,484. Shared-DAG cost accounting and nine high-budget batches saved 443 instructions, reaching 235,041. Parallel coverage and checkpointed parallel search reached 234,970. Further native-beam batches and local DAG recombination saved 426, reaching **234,544**, replay-validated across all 1,000 puzzles. Details and reproduction steps are linked in the table above and [research plan](docs/authorial-solver-plan.md).

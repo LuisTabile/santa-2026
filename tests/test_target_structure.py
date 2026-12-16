@@ -56,6 +56,170 @@ class ProductRouteTests(unittest.TestCase):
         replay = simulate(puzzle, candidate)
         self.assertEqual(replay.covered_targets, frozenset(puzzle.targets))
         self.assertLessEqual(len(candidate), len(baseline))
+
+
+class DistributiveFactoringTests(unittest.TestCase):
+    """Check bounded internal factoring rewrites on exact value DAGs."""
+
+    def test_factoring_sum_synthesizes_missing_helper(self) -> None:
+        puzzle = Puzzle("factor_sum", (2, 3, 4), (14,), 20)
+        source = [
+            Instruction("*", 0, 1, 3),
+            Instruction("*", 0, 2, 4),
+            Instruction("+", 3, 4, 5),
+        ]
+
+        candidate = ValueDagCompactor.optimize_candidates(
+            puzzle,
+            (source,),
+            search_distributive_factoring=True,
+        )
+
+        self.assertEqual(len(candidate), 2)
+        self.assertEqual(simulate(puzzle, candidate).covered_targets, frozenset({14}))
+
+    def test_factoring_difference_preserves_operand_direction(self) -> None:
+        puzzle = Puzzle("factor_difference", (2, 5, 3), (4,), 20)
+        source = [
+            Instruction("*", 0, 1, 3),
+            Instruction("*", 0, 2, 4),
+            Instruction("-", 3, 4, 5),
+        ]
+
+        candidate = ValueDagCompactor.optimize_candidates(
+            puzzle,
+            (source,),
+            search_distributive_factoring=True,
+        )
+
+        self.assertEqual(len(candidate), 1)
+        self.assertEqual(simulate(puzzle, candidate).covered_targets, frozenset({4}))
+
+    def test_unmatched_products_do_not_receive_factor_rewrite(self) -> None:
+        puzzle = Puzzle("no_common_factor", (2, 3, 5, 7), (41,), 100)
+        source = [
+            Instruction("*", 0, 1, 4),
+            Instruction("*", 2, 3, 5),
+            Instruction("+", 4, 5, 6),
+        ]
+        nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+            puzzle, (source,)
+        )
+        initial_node_count = len(nodes)
+
+        added = ValueDagCompactor._add_distributive_factor_rewrites(
+            nodes, producers, value_to_node, puzzle.value_limit
+        )
+
+        self.assertEqual(added, 0)
+        self.assertEqual(len(nodes), initial_node_count)
+        self.assertEqual(simulate(puzzle, source).covered_targets, frozenset({41}))
+
+    def test_helper_above_value_limit_is_rejected(self) -> None:
+        puzzle = Puzzle("factor_limit", (2, 3, 4), (14,), 20)
+        source = [
+            Instruction("*", 0, 1, 3),
+            Instruction("*", 0, 2, 4),
+            Instruction("+", 3, 4, 5),
+        ]
+        nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+            puzzle, (source,)
+        )
+        initial_node_count = len(nodes)
+
+        added = ValueDagCompactor._add_distributive_factor_rewrites(
+            nodes, producers, value_to_node, value_limit=6
+        )
+
+        self.assertEqual(added, 0)
+        self.assertEqual(len(nodes), initial_node_count)
+
+    def test_rewrite_and_helper_caps_bound_graph_growth(self) -> None:
+        puzzle = Puzzle("factor_caps", (2, 3, 4, 5, 6), (14, 22), 100)
+        source = [
+            Instruction("*", 0, 1, 5),
+            Instruction("*", 0, 2, 6),
+            Instruction("+", 5, 6, 7),
+            Instruction("*", 0, 3, 8),
+            Instruction("*", 0, 4, 9),
+            Instruction("+", 8, 9, 10),
+        ]
+        nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+            puzzle, (source,)
+        )
+        initial_node_count = len(nodes)
+
+        added = ValueDagCompactor._add_distributive_factor_rewrites(
+            nodes,
+            producers,
+            value_to_node,
+            puzzle.value_limit,
+            rewrite_limit=1,
+            helper_limit=1,
+            pair_limit=20,
+        )
+
+        self.assertEqual(added, 1)
+        self.assertLessEqual(len(nodes) - initial_node_count, 1)
+
+    def test_pair_cap_stops_before_unexamined_factor_pair(self) -> None:
+        puzzle = Puzzle("factor_pair_cap", (1, 2, 3, 4, 6), (14,), 100)
+        source = [
+            Instruction("*", 0, 4, 5),
+            Instruction("*", 1, 3, 6),
+            Instruction("+", 5, 6, 7),
+            Instruction("*", 1, 2, 8),
+        ]
+        nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+            puzzle, (source,)
+        )
+        initial_node_count = len(nodes)
+
+        added = ValueDagCompactor._add_distributive_factor_rewrites(
+            nodes,
+            producers,
+            value_to_node,
+            puzzle.value_limit,
+            pair_limit=1,
+        )
+
+        self.assertEqual(added, 0)
+        self.assertEqual(len(nodes), initial_node_count)
+
+    def test_cyclic_factored_target_producer_is_rejected(self) -> None:
+        puzzle = Puzzle("factor_cycle", (2, 3, 4, 5), (14,), 100)
+        source = [
+            Instruction("*", 0, 3, 4),
+            Instruction("+", 4, 2, 5),
+            Instruction("/", 5, 0, 6),
+            Instruction("*", 0, 1, 7),
+            Instruction("*", 0, 2, 8),
+            Instruction("+", 7, 8, 9),
+        ]
+        nodes, value_to_node, producers = ValueDagCompactor._build_candidate_graph(
+            puzzle, (source,)
+        )
+        target_node = value_to_node[14]
+        helper_node = value_to_node[7]
+        initial_target_producer_count = len(producers[target_node])
+
+        ValueDagCompactor._add_distributive_factor_rewrites(
+            nodes, producers, value_to_node, puzzle.value_limit
+        )
+
+        self.assertGreater(len(producers[target_node]), initial_target_producer_count)
+        self.assertIsNone(
+            ValueDagCompactor._select_producers(
+                nodes,
+                producers,
+                {target_node},
+                {
+                    target_node: initial_target_producer_count,
+                    helper_node: 0,
+                },
+            )
+        )
+        self.assertEqual(simulate(puzzle, source).covered_targets, frozenset({14}))
     def test_internal_rewrites_add_alternative_shared_value_producers(self) -> None:
         puzzle = Puzzle("internal_rewrite", (1, 3, 4, 6), (42,), 100)
         program = [

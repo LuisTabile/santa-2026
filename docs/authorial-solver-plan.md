@@ -380,6 +380,24 @@ The two graph-recombination passes covered 128 highest-cost puzzles and
 saved 45 instructions combined. Including the neutral wider native follow-up,
 the latest locally validated authorial candidate is **229,127** instructions.
 
+To explore a different shared structure, a stricter shared-target-difference
+search then ranked puzzles with at least three targets compressible as a
+small quotient of a target-pair difference. It considered 234 eligible
+puzzles and synthesized the top 120 by estimated savings using residuals up
+to 12, moduli of at least 64, up to eight moduli, and a 1.5-second MILP limit
+with eight workers. Six puzzles improved, saving seven instructions. The
+full candidate decreased from 229,127 to **229,120** and passed independent
+replay validation across all 1,000 puzzles. It remains 104,278 above the
+124,842 reference. Reproduce with:
+
+```powershell
+python scripts/run_shared_difference_pilot.py --baseline artifacts/authorial-native-graph-union-midsample-seed20261298.csv --output artifacts/authorial-shared-difference-followup-seed20261299.csv --limit 120 --workers 8 --milp-time-limit 1.5 --residual-limit 12 --minimum-modulus 64 --minimum-consumers 3 --modulus-limit 8
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-shared-difference-followup-seed20261299.csv
+```
+
+The current locally validated authorial candidate is **229,120**. No public
+program rows were used in this run.
+
 ### Evaluated experiment: positional-radix native fallback
 
 Native trace output on the five longest authorial programs showed repeated

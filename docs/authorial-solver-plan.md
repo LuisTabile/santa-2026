@@ -398,6 +398,33 @@ python -m santa_elf validate data/puzzles.csv artifacts/authorial-shared-differe
 The current locally validated authorial candidate is **229,120**. No public
 program rows were used in this run.
 
+Two additional structure experiments started from that checkpoint. A
+shared-product miner tested the top 120 of 503 eligible puzzles using a
+residual cap of 96, multiplier limit 32, 20 hubs, six routes per target, and
+a 1.5-second MILP limit. It improved two puzzles and saved two instructions,
+reaching 229,118. A scaled-difference ablation then tested the 80 most
+expensive puzzles, generating 25 routes but no shorter program; its fully
+validated output remained 229,118. Both experiments used local target
+structure and incumbent programs only.
+
+The next 64 puzzles by incumbent cost (ranks 129–192) were then tested with
+the same authorial graph-recombination method as the preceding bands: two
+local DAG sources, three-second MILP selection, two rewrite rounds, two
+producer-order restarts, two-step target recipes, and internal rewrites
+bounded to 192 anchors and 12 producers. Four puzzles improved, saving 25
+instructions, with the largest single reduction of 11 on `scored_0643`. The
+full candidate passed replay validation at **229,093** across all 1,000
+puzzles, remaining 104,251 above the 124,842 reference. Reproduction:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-shared-product-followup-seed20261300.csv --output artifacts/authorial-graph-union-nextband-seed20261302.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --hard-count 64 --hard-offset 128 --random-count 0 --seed 20261302 --producer-order-restarts 2 --rewrite-rounds 2 --workers 8 --strategy milp --milp-time-limit 3 --two-step --internal-rewrites --internal-anchor-limit 192 --internal-producer-limit 12 --two-step-anchor-limit 192 --producer-search-limit 5
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-nextband-seed20261302.csv
+```
+
+The current authorial candidate is **229,093** instructions. The product and
+scaled-difference results, including the neutral ablation, are listed in the
+README experiment table.
+
 ### Evaluated experiment: positional-radix native fallback
 
 Native trace output on the five longest authorial programs showed repeated

@@ -425,6 +425,22 @@ The current authorial candidate is **229,093** instructions. The product and
 scaled-difference results, including the neutral ablation, are listed in the
 README experiment table.
 
+A fourth candidate-graph pass tested cost ranks 193–256 with the same local
+DAG sources and bounded MILP/rewrite settings. It improved two puzzles:
+`scored_0265` by 14 instructions and `scored_0102` by seven, saving 21 total.
+The complete candidate passed replay validation at **229,072** across all
+1,000 puzzles. It remains 104,230 above the 124,842 reference. Reproduce and
+validate with:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-union-nextband-seed20261302.csv --output artifacts/authorial-graph-union-nextband2-seed20261303.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --hard-count 64 --hard-offset 192 --random-count 0 --seed 20261303 --producer-order-restarts 2 --rewrite-rounds 2 --workers 8 --strategy milp --milp-time-limit 3 --two-step --internal-rewrites --internal-anchor-limit 192 --internal-producer-limit 12 --two-step-anchor-limit 192 --producer-search-limit 5
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-nextband2-seed20261303.csv
+```
+
+The four graph-recombination bands have covered cost ranks 1–256 and saved
+101 instructions in total. The best authorial candidate is now
+**229,072 instructions**; the target remains open.
+
 ### Evaluated experiment: positional-radix native fallback
 
 Native trace output on the five longest authorial programs showed repeated

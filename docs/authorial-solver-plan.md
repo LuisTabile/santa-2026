@@ -580,6 +580,39 @@ python scripts/run_exact_shortest_pilot.py --baseline artifacts/authorial-graph-
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-exact-shortest-pilot-seed20261310.csv
 ```
 
+## Fresh forward target-guided beam pilot
+
+To probe a search direction distinct from the existing target-order
+construction and reverse native beam, a small forward beam appended legal
+arithmetic operations to the puzzle's starting registers. It ranked generated
+values first by whether they enabled a target in one more operation, then by
+logarithmic distance to the target. The probe retained at most 12 states,
+searched at most 8 levels, and considered at most 32 locally ranked extensions
+per state. It did not use public programs or rows.
+
+On `scored_0989` (12 targets), a related shallow run used width 12, depth 10,
+and 24 extensions per state, with a 2,616-extension cap. It finished in
+0.102 seconds and found no target. This result indicates that shallow
+start-only growth does not reach the scale of this puzzle's targets; it is not
+a negative result about deeper search.
+
+The target-directed run used `scored_0485`, whose sole target is 2 and whose
+starting values are 7 and 8. It generated `8 - 7 = 1`, then `1 + 1 = 2`, in
+two steps and six expansions. Independent replay with the repository
+simulator covered target 2. The incumbent program also uses two instructions,
+so the measured result is a tie and provides no score improvement. The
+fallback-preserving 1,000-row baseline independently replay-validated at
+**229,062** instructions. Thus this experiment's candidate total remains
+**229,062**, 104,220 above the 124,842 reference, and the objective remains
+open. The pilot code was exploratory and not retained as a reusable runner;
+no full-candidate synthesis or broader score claim is made.
+
+The existing `BinaryConstructionSolver` was also tried with a minimal
+configuration on a 12-target puzzle, but it consumed about 257 seconds of CPU
+without producing a first result and was stopped. Earlier reduced
+configurations showed the same lack of timely checkpoint progress. This is a
+runtime diagnostic, not a scored candidate result.
+
 ### Complementarity-ranked graph recombination
 
 A separate ranking signal measured intermediate-value complementarity among

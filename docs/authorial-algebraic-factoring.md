@@ -1,4 +1,4 @@
-# Authorial algebraic factoring: feasibility note
+# Authorial algebraic factoring
 
 ## Question
 
@@ -53,3 +53,30 @@ python scripts/run_distributive_factoring_pilot.py --limit 12 --output artifacts
 
 The code and measured candidates use only authorial local programs; no public
 solution rows or imported solution code were used.
+
+## Opportunity-ranked sweep
+
+A follow-up read-only census on the 229,043-instruction authorial candidate
+identified 91 one-helper distributive patterns across 61 puzzles. The prior
+cost-ranked sample did not overlap those opportunities, which motivated the
+explicit-ID selection added to the pilot runner. The runner rejects unknown
+IDs, deduplicates repeated selections, and always evaluates selected puzzles
+in source dataset order.
+
+The eight requested opportunity IDs were
+`scored_0217`, `scored_0932`, `scored_0120`, `scored_0896`, `scored_0397`,
+`scored_0349`, `scored_0817`, and `scored_0651`. Under the existing per-puzzle
+caps (10,000 producer pairs, 64 rewrites, 32 new helpers), factoring shortened
+`scored_0349` and `scored_0397` by one instruction each. The fallback-preserving
+full candidate improved from **229,043** to **229,041**, and exact replay
+validated all 1,000 rows. This is a locally validated authorial candidate,
+not an official Kaggle score.
+
+The runner can reproduce the focused sweep with:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -p "test_distributive_factoring_pilot.py" -v
+python scripts/run_distributive_factoring_pilot.py --baseline artifacts/authorial-live-range-scheduler-229043.csv --output artifacts/authorial-distributive-factoring-opportunity-sweep.csv --include-id scored_0217 --include-id scored_0932 --include-id scored_0120 --include-id scored_0896 --include-id scored_0397 --include-id scored_0349 --include-id scored_0817 --include-id scored_0651
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-distributive-factoring-opportunity-sweep.csv
+```

@@ -7,7 +7,7 @@ import csv
 from pathlib import Path
 import time
 
-from santa_elf.models import Instruction
+from santa_elf.models import Instruction, Puzzle
 from santa_elf.optimizer import ValueDagCompactor
 from santa_elf.submission import (
     load_program,
@@ -18,8 +18,8 @@ from santa_elf.submission import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BASELINE = ROOT / "artifacts" / "authorial-live-range-scheduler-229054.csv"
-DEFAULT_OUTPUT = ROOT / "artifacts" / "authorial-distributive-factoring-pilot.csv"
+DEFAULT_BASELINE = ROOT / "artifacts" / "authorial-live-range-scheduler-229043.csv"
+DEFAULT_OUTPUT = ROOT / "artifacts" / "authorial-distributive-factoring-opportunity-sweep.csv"
 
 
 def read_submission(path: Path) -> dict[str, list[Instruction]]:
@@ -31,6 +31,27 @@ def read_submission(path: Path) -> dict[str, list[Instruction]]:
         }
 
 
+def select_sample(
+    puzzles: list[Puzzle],
+    baseline: dict[str, list[Instruction]],
+    *,
+    limit: int,
+    include_ids: list[str] | None = None,
+) -> list[Puzzle]:
+    """Select explicit puzzle IDs in dataset order or rank by program cost."""
+    requested_ids = set(include_ids or ())
+    known_ids = {puzzle.puzzle_id for puzzle in puzzles}
+    missing_ids = sorted(requested_ids - known_ids)
+    if missing_ids:
+        raise ValueError(f"Unknown puzzle IDs: {missing_ids}")
+    if requested_ids:
+        return [puzzle for puzzle in puzzles if puzzle.puzzle_id in requested_ids]
+    return sorted(
+        puzzles,
+        key=lambda puzzle: (-len(baseline[puzzle.puzzle_id]), puzzle.puzzle_id),
+    )[:limit]
+
+
 def run_pilot(args: argparse.Namespace) -> None:
     """Try factoring rewrites on the most expensive incumbent programs."""
     puzzles = load_puzzles(args.puzzles)
@@ -38,10 +59,12 @@ def run_pilot(args: argparse.Namespace) -> None:
     if set(baseline) != {puzzle.puzzle_id for puzzle in puzzles}:
         raise ValueError("Baseline IDs do not match the scored puzzle set")
     _, baseline_score = validate_submission(puzzles, args.baseline)
-    sample = sorted(
+    sample = select_sample(
         puzzles,
-        key=lambda puzzle: (-len(baseline[puzzle.puzzle_id]), puzzle.puzzle_id),
-    )[: args.limit]
+        baseline,
+        limit=args.limit,
+        include_ids=args.include_id,
+    )
     selected = dict(baseline)
     started = time.perf_counter()
     for index, puzzle in enumerate(sample, start=1):
@@ -90,6 +113,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--limit", type=int, default=12)
+    parser.add_argument(
+        "--include-id",
+        action="append",
+        default=[],
+        help="Select a puzzle explicitly; repeat to include multiple IDs",
+    )
     parser.add_argument("--factor-limit", type=int, default=64)
     parser.add_argument("--helper-limit", type=int, default=32)
     parser.add_argument("--pair-limit", type=int, default=10_000)

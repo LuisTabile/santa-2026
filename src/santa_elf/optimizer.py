@@ -151,6 +151,8 @@ class ValueDagCompactor:
         producer_search_limit: int = 4,
         producer_strategy: str = "greedy",
         milp_time_limit: float = 10.0,
+        schedule_beam_width: int = 0,
+        schedule_layer_state_limit: int = 256,
     ) -> list[Instruction]:
         """Compact a union of exact-replay-valid, locally generated candidates.
 
@@ -188,6 +190,17 @@ class ValueDagCompactor:
             raise ValueError("producer_strategy must be 'greedy' or 'milp'")
         if not isfinite(milp_time_limit) or milp_time_limit <= 0:
             raise ValueError("MILP time limit must be finite and positive")
+        if (
+            isinstance(schedule_beam_width, bool)
+            or not isinstance(schedule_beam_width, int)
+            or schedule_beam_width < 0
+            or isinstance(schedule_layer_state_limit, bool)
+            or not isinstance(schedule_layer_state_limit, int)
+            or schedule_layer_state_limit < 1
+        ):
+            raise ValueError(
+                "Schedule beam width must be non-negative and layer state limit positive"
+            )
         programs = [tuple(program) for program in candidate_programs]
         if not programs:
             raise ValueError("At least one candidate program is required")
@@ -234,6 +247,8 @@ class ValueDagCompactor:
             search_two_step_target_recipes,
             two_step_anchor_limit,
             producer_search_limit,
+            schedule_beam_width,
+            schedule_layer_state_limit,
         )
 
     @staticmethod
@@ -573,6 +588,8 @@ class ValueDagCompactor:
         search_two_step_target_recipes: bool,
         two_step_anchor_limit: int = 256,
         producer_search_limit: int = 4,
+        schedule_beam_width: int = 0,
+        schedule_layer_state_limit: int = 256,
     ) -> list[Instruction]:
         """Select and compile an acyclic producer graph from candidate inputs."""
         target_nodes = {value_to_node[target] for target in puzzle.targets}
@@ -591,7 +608,8 @@ class ValueDagCompactor:
             two_step_anchor_limit,
         )
         best = ValueDagCompactor._compile_best(
-            puzzle, selected_nodes, retained, topological_order, incumbent, original_result
+            puzzle, selected_nodes, retained, topological_order, incumbent, original_result,
+            schedule_beam_width, schedule_layer_state_limit,
         )
 
         while True:
@@ -614,6 +632,8 @@ class ValueDagCompactor:
                         trial_order,
                         best,
                         original_result,
+                        schedule_beam_width,
+                        schedule_layer_state_limit,
                     )
                     if len(candidate) < len(best):
                         choices = trial_choices
@@ -662,6 +682,8 @@ class ValueDagCompactor:
                         trial_order,
                         incumbent,
                         original_result,
+                        schedule_beam_width,
+                        schedule_layer_state_limit,
                     )
                     if len(candidate) < len(best):
                         choices = trial_choices
@@ -956,12 +978,21 @@ class ValueDagCompactor:
         topological_order: list[int],
         incumbent: list[Instruction],
         original_result,
+        schedule_beam_width: int = 0,
+        schedule_layer_state_limit: int = 256,
     ) -> list[Instruction]:
         """Return the shortest replay-valid result from available DAG schedules."""
         schedules = [
             topological_order,
             ValueDagCompactor._pressure_order(nodes, retained),
         ]
+        if schedule_beam_width:
+            schedules.extend(
+                ValueDagCompactor._beam_topological_orders(
+                    nodes, retained, width=schedule_beam_width,
+                    layer_state_limit=schedule_layer_state_limit,
+                )
+            )
         best = incumbent
         for schedule in schedules:
             compacted = ValueDagCompactor._compile_schedule(
@@ -1036,6 +1067,87 @@ class ValueDagCompactor:
                 live.add(selected)
             schedule.append(selected)
         return schedule
+
+    @staticmethod
+    def _beam_topological_orders(
+        nodes: list[_ValueNode],
+        retained: set[int],
+        *,
+        width: int = 8,
+        layer_state_limit: int = 256,
+    ) -> list[list[int]]:
+        """Enumerate schedules with bounded successor expansions at each depth.
+
+        Prefixes are ranked by peak live values so far, then their current live
+        count and stable node order. The per-depth bound keeps deep DAGs usable.
+        """
+        if (
+            isinstance(width, bool)
+            or not isinstance(width, int)
+            or width < 1
+            or isinstance(layer_state_limit, bool)
+            or not isinstance(layer_state_limit, int)
+            or layer_state_limit < 1
+        ):
+            raise ValueError("Beam width and per-layer state limit must be positive")
+        operations = {node_id for node_id in retained if nodes[node_id].operator is not None}
+        uses: Counter[int] = Counter()
+        for node_id in operations:
+            node = nodes[node_id]
+            for dependency in (node.left, node.right):
+                if dependency is not None:
+                    uses[dependency] += 1
+        starts = {node_id for node_id in retained if nodes[node_id].operator is None}
+        # State stores schedule, emitted operations, live values, remaining uses.
+        frontier = [
+            ((), frozenset(starts), frozenset(n for n in starts if uses[n]), tuple(sorted(uses.items())))
+        ]
+        peak_live = {(): len(frontier[0][2])}
+        completed: list[tuple[int, ...]] = []
+        while frontier and len(completed) < width:
+            next_states = []
+            layer_states = 0
+            for schedule, emitted, live, remaining_items in frontier:
+                if len(schedule) == len(operations):
+                    completed.append(schedule)
+                    continue
+                remaining = dict(remaining_items)
+                ready = sorted(
+                    node_id for node_id in operations
+                    if node_id not in emitted
+                    and all(dependency in emitted for dependency in (nodes[node_id].left, nodes[node_id].right) if dependency is not None)
+                )
+                if not ready:
+                    raise AssertionError("Value DAG contains a cycle")
+                for node_id in ready:
+                    if layer_states >= layer_state_limit:
+                        break
+                    after_uses = remaining.copy()
+                    after_live = set(live)
+                    for dependency in (nodes[node_id].left, nodes[node_id].right):
+                        if dependency is not None:
+                            after_uses[dependency] -= 1
+                            if after_uses[dependency] == 0:
+                                after_live.discard(dependency)
+                    if after_uses.get(node_id, 0):
+                        after_live.add(node_id)
+                    after_emitted = set(emitted)
+                    after_emitted.add(node_id)
+                    state = (
+                        (*schedule, node_id),
+                        frozenset(after_emitted),
+                        frozenset(after_live),
+                        tuple(sorted(after_uses.items())),
+                    )
+                    next_states.append((len(after_live), state[0], state))
+                    peak_live[state[0]] = max(peak_live[schedule], len(after_live))
+                    layer_states += 1
+                if layer_states >= layer_state_limit:
+                    break
+            next_states.sort(key=lambda item: (peak_live[item[1]], item[0], item[1]))
+            frontier = [state for _, _, state in next_states[:width]]
+        unique = list(dict.fromkeys(completed))
+        return [list(order) for order in unique]
 
     @staticmethod
     def _compile_schedule(

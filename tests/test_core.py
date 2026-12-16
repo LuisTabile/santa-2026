@@ -123,6 +123,84 @@ class SolverTests(unittest.TestCase):
                 if dependency in positions:
                     self.assertLess(positions[dependency], positions[node_id])
 
+    def test_value_dag_beam_returns_bounded_deterministic_topological_orders(self) -> None:
+        nodes = [
+            _ValueNode(1), _ValueNode(2), _ValueNode(4),
+            _ValueNode(3, "+", 0, 1),
+            _ValueNode(6, "+", 1, 2),
+            _ValueNode(5, "+", 0, 2),
+            _ValueNode(11, "+", 4, 5),
+        ]
+        retained = set(range(len(nodes)))
+
+        orders = ValueDagCompactor._beam_topological_orders(
+            nodes, retained, width=8, layer_state_limit=256
+        )
+        repeated = ValueDagCompactor._beam_topological_orders(
+            nodes, retained, width=8, layer_state_limit=256
+        )
+
+        self.assertEqual(orders, repeated)
+        self.assertGreater(len(orders), 1)
+        self.assertLessEqual(len(orders), 8)
+        single_path = ValueDagCompactor._beam_topological_orders(
+            nodes, retained, width=8, layer_state_limit=1
+        )
+        self.assertLessEqual(len(single_path), 1)
+        operation_ids = {3, 4, 5, 6}
+        for order in orders:
+            self.assertEqual(set(order), operation_ids)
+            positions = {node_id: index for index, node_id in enumerate(order)}
+            for node_id in order:
+                for dependency in (nodes[node_id].left, nodes[node_id].right):
+                    if dependency in positions:
+                        self.assertLess(positions[dependency], positions[node_id])
+
+        def peak_live_values(order: list[int]) -> int:
+            remaining_uses = {node_id: 0 for node_id in retained}
+            for operation in operation_ids:
+                for dependency in (nodes[operation].left, nodes[operation].right):
+                    if dependency is not None:
+                        remaining_uses[dependency] += 1
+            live = {node_id for node_id in (0, 1, 2) if remaining_uses[node_id]}
+            peak = len(live)
+            for operation in order:
+                for dependency in (nodes[operation].left, nodes[operation].right):
+                    if dependency is not None:
+                        remaining_uses[dependency] -= 1
+                        if not remaining_uses[dependency]:
+                            live.discard(dependency)
+                if remaining_uses[operation]:
+                    live.add(operation)
+                peak = max(peak, len(live))
+            return peak
+
+        self.assertEqual(peak_live_values(orders[0]), min(map(peak_live_values, orders)))
+
+    def test_value_dag_beam_compiles_and_replays_branching_graph(self) -> None:
+        puzzle = Puzzle("beam-schedule-replay", (1, 2, 4), (11,), 100)
+        nodes = [
+            _ValueNode(1), _ValueNode(2), _ValueNode(4),
+            _ValueNode(3, "+", 0, 1),
+            _ValueNode(6, "+", 1, 2),
+            _ValueNode(5, "+", 0, 2),
+            _ValueNode(11, "+", 4, 5),
+        ]
+        retained = set(range(len(nodes)))
+        orders = ValueDagCompactor._beam_topological_orders(
+            nodes, retained, width=8, layer_state_limit=256
+        )
+
+        compiled = [
+            ValueDagCompactor._compile_schedule(puzzle, nodes, retained, order)
+            for order in orders
+        ]
+        replayable = [program for program in compiled if program is not None]
+
+        self.assertTrue(replayable)
+        for program in replayable:
+            self.assertEqual(simulate(puzzle, program).covered_targets, frozenset({11}))
+
     def test_value_dag_compactor_can_select_a_shorter_alternate_producer(self) -> None:
         puzzle = Puzzle("alternate-value-producer", (2, 3, 10), (7, 70), 100)
         program = [
@@ -158,7 +236,12 @@ class SolverTests(unittest.TestCase):
         )
         self.assertEqual(len(producers[value_to_node[7]]), 2)
 
-        compacted = ValueDagCompactor.optimize_candidates(puzzle, (first, second))
+        compacted = ValueDagCompactor.optimize_candidates(
+            puzzle,
+            (first, second),
+            schedule_beam_width=4,
+            schedule_layer_state_limit=32,
+        )
 
         self.assertLessEqual(len(compacted), min(len(first), len(second)))
         self.assertEqual(

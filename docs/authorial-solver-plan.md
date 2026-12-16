@@ -547,6 +547,39 @@ The current locally validated authorial candidate is **229,062**. Cost-weighted
 selection helped as a complementary source, although its direct standalone
 pilot did not improve on the prior best.
 
+## Bounded exact register-state search
+
+`ValueDagCompactor` selects among producers already present in candidate
+program DAGs. Its optional MILP does not enumerate arbitrary instruction
+sequences, so it does not prove a globally shortest register program. To
+measure that gap, `santa_elf.exact_search` implements breadth-first search
+over complete register contents and a target-coverage bit mask. Each
+transition enumerates legal `+`, positive `-`, `*`, and exact `/`, and may
+write to an occupied register or the first empty register. BFS guarantees
+minimum instruction count for any returned program; explicit state and depth
+cutoffs report nonoptimal statuses without claiming a proof.
+
+The frozen scored sample selected all 11 puzzles with at most three targets
+and incumbent programs no longer than 40 instructions. With limits of eight
+steps and 20,000 states per puzzle, exact search proved an optimum for all 11,
+visiting between 5 and 17,266 states. Every exact optimum matched the
+incumbent length, so the full fallback-preserving CSV remained **229,062**
+instructions and passed replay validation across all 1,000 puzzles. This
+pilot found no score improvement. Eight unit tests cover register overwrite,
+coverage after target registers are overwritten, simulator legality,
+both operand orders for subtraction and exact division, and state/depth
+cutoffs, including the strict `max_states` contract for newly discovered goal
+states.
+
+Reproduce the experiment with:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -p "test_exact_search.py" -v
+python scripts/run_exact_shortest_pilot.py --baseline artifacts/authorial-graph-union-costweighted-complementarity-seed20261309.csv --output artifacts/authorial-exact-shortest-pilot-seed20261310.csv --limit 11 --max-targets 3 --max-incumbent 40 --max-steps 8 --max-states 20000
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-exact-shortest-pilot-seed20261310.csv
+```
+
 ### Complementarity-ranked graph recombination
 
 A separate ranking signal measured intermediate-value complementarity among

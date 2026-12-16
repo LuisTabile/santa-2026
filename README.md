@@ -69,6 +69,7 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 16, 2026 | Authorial DAG recombination (cost ranks 321–384) | 229,070 → **229,070** | 0 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Structure-ranked authorial DAG recombination (32 puzzles) | 229,070 → **229,067** | 3 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Cost-weighted structural recombination (32 puzzles) | 229,064 → **229,062** | 2 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | Bounded exact register-state BFS (11 puzzles) | 229,062 → **229,062** | 0 | [Method and reproduction](docs/authorial-solver-plan.md#bounded-exact-register-state-search) |
 | Dec 16, 2026 | Complementarity-ranked DAG recombination (8 puzzles) | 229,067 → **229,064** | 3 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 
 ### Verified public portfolio merge

@@ -66,6 +66,7 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 16, 2026 | Authorial DAG recombination (cost ranks 129–192) | 229,118 → **229,093** | 25 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Authorial DAG recombination (cost ranks 193–256) | 229,093 → **229,072** | 21 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 16, 2026 | Authorial DAG recombination (cost ranks 257–320) | 229,072 → **229,070** | 2 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 16, 2026 | Authorial DAG recombination (cost ranks 321–384) | 229,070 → **229,070** | 0 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 
 ### Verified public portfolio merge
 

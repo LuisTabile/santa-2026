@@ -361,6 +361,25 @@ python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-graph-u
 Combined with the neutral 160-puzzle native follow-up, the best authorial
 candidate remains **229,157**. Neither experiment used public solution rows.
 
+A second graph-recombination pass tested the next 64 puzzles by incumbent
+cost (positions 65–128). It used the same two locally generated DAG sources,
+MILP selection with a three-second limit, two rewrite rounds, two
+producer-order restarts, two-step target recipes, and internal rewrites
+limited to 192 anchors and 12 producers. It improved four puzzles and saved
+30 instructions, reducing the full validated candidate from 229,157 to
+**229,127**. Full replay validation passed across all 1,000 puzzles. The
+candidate remains 104,285 instructions above the 124,842 reference. Command
+and validation:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-native-graph-union-hardpilot-seed20261297.csv --output artifacts/authorial-native-graph-union-midsample-seed20261298.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --hard-count 64 --hard-offset 64 --random-count 0 --seed 20261298 --producer-order-restarts 2 --rewrite-rounds 2 --workers 8 --strategy milp --milp-time-limit 3 --two-step --internal-rewrites --internal-anchor-limit 192 --internal-producer-limit 12 --two-step-anchor-limit 192 --producer-search-limit 5
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-native-graph-union-midsample-seed20261298.csv
+```
+
+The two graph-recombination passes covered 128 highest-cost puzzles and
+saved 45 instructions combined. Including the neutral wider native follow-up,
+the latest locally validated authorial candidate is **229,127** instructions.
+
 ### Evaluated experiment: positional-radix native fallback
 
 Native trace output on the five longest authorial programs showed repeated

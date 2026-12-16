@@ -498,6 +498,35 @@ The current authorial candidate is **229,067**. The score remains far above
 the strict objective, so further work should improve both route generation
 and the structural ranking signal.
 
+## Cost-weighted structural ranking
+
+The first cost-weighted pilot ranked puzzles outside cost ranks 1–384 and
+the previous 32-case structural sample by
+`program_length * (product_route_count + shared_difference_route_count)`.
+Its top 32 cases saved one instruction over the 229,067 sample baseline.
+The search ran out of memory with eight process workers after 21 cases; the
+preserved CSV replay-validated at 229,067. The remaining 11 cases were
+rerun serially and found one strict win, yielding a full candidate of
+**229,066**. This did not beat the then-current best of 229,064.
+
+To test whether the candidate supplied complementary graphs, the same 32
+puzzles were recombined using the 229,064 complementarity-ranked candidate
+as baseline and the 229,066 cost-weighted candidate as an alternate source,
+along with two existing local DAG portfolios. Four workers completed the
+pilot in 311.42 seconds. Two puzzles improved and saved two instructions;
+full replay validation confirmed **229,062** across all 1,000 puzzles. The
+new candidate remains 104,220 instructions above the 124,842 reference.
+Reproduce the final complementary-source pilot with:
+
+```powershell
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-graph-union-complementarity-pilot-seed20261308.csv --output artifacts/authorial-graph-union-costweighted-complementarity-seed20261309.csv --alternate artifacts/authorial-graph-union-costweighted-pilot-seed20261307.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --hard-count 1 --hard-offset 0 --random-count 0 --seed 20261309 --producer-order-restarts 2 --rewrite-rounds 2 --workers 4 --strategy milp --milp-time-limit 3 --two-step --internal-rewrites --internal-anchor-limit 192 --internal-producer-limit 12 --two-step-anchor-limit 192 --producer-search-limit 5 --include-id scored_0006 --include-id scored_0768 --include-id scored_0439 --include-id scored_0082 --include-id scored_0362 --include-id scored_0307 --include-id scored_0596 --include-id scored_0429 --include-id scored_0886 --include-id scored_0575 --include-id scored_0191 --include-id scored_0127 --include-id scored_0942 --include-id scored_0862 --include-id scored_0736 --include-id scored_0213 --include-id scored_0811 --include-id scored_0143 --include-id scored_0561 --include-id scored_0955 --include-id scored_0187 --include-id scored_0618 --include-id scored_0949 --include-id scored_0500 --include-id scored_0495 --include-id scored_0035 --include-id scored_0430 --include-id scored_0652 --include-id scored_0816 --include-id scored_0390 --include-id scored_0503 --include-id scored_0256
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-graph-union-costweighted-complementarity-seed20261309.csv
+```
+
+The current locally validated authorial candidate is **229,062**. Cost-weighted
+selection helped as a complementary source, although its direct standalone
+pilot did not improve on the prior best.
+
 ### Complementarity-ranked graph recombination
 
 A separate ranking signal measured intermediate-value complementarity among

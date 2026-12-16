@@ -14,6 +14,7 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 
 ### December 10, 2026
 
+- Recorded the first full scored-set authorial results: base-128 synthesis reduced the validated total from 368,703 to **317,754** instructions. Continued radix, factor-search, and register-retention improvements brought that day's checkpoint to **276,942**.
 - Added adaptive radix synthesis, reusable constant bases, factor-aware construction, and dead-code pruning.
 - Expanded seeded synthesis and target scheduling, recording the authorial benchmark progression in commit documentation.
 - See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-10&until=2026-12-11).
@@ -22,6 +23,7 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 
 - Expanded exact and expression-derived factor search and added shared target-producer cone selection.
 - Compared dynamic target schedules and documented the separation between authorial and public-portfolio scores.
+- Dynamic scheduling, shared target-cone selection, and expanded radix search reduced the validated candidate from 276,942 to **270,788** instructions.
 - See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-11&until=2026-12-12).
 
 ### December 12, 2026
@@ -38,12 +40,13 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 
 ### December 14, 2026
 
-- Native-search batches and follow-ups, shared scaled differences, and checkpointed search improved the authorial candidate.
-- Parent-diverse beam continuation and graph recombination further reduced the full-candidate total. Per-experiment totals and details are in the README table.
+- Native-search batches and follow-ups, shared scaled differences, and graph-union experiments improved the authorial candidate.
+- Initial graph-union experiments further reduced the full-candidate total. Per-experiment totals and details are in the README table.
 - See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-14&until=2026-12-15).
 
 ### December 15, 2026
 
+- Checkpointed native search, parent-diverse beam continuation, and graph recombination continued from the December 14 candidate; the latter two reduced the full score from 237,191 to 235,658.
 - A full MILP graph-union sweep reduced the validated authorial candidate from 235,657 to 235,510 instructions, saving 147.
 - A new shared target-difference operator reduced it by 10 more instructions across seven puzzles, reaching 235,500. The complete candidate passed validation across all 1,000 puzzles.
 - Three native-beam follow-ups saved 7, 8, and 1 instructions, reaching **235,484**; full replay validation passed all 1,000 puzzles. Their artifact suffixes (`seed20261215`, `seed20261216`, and `seed20261224`) are random-search seeds, not execution dates; these runs are recorded here under their December 15 execution/commit date.
@@ -53,7 +56,7 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 - Ten-second MILP, residual-32 route, input-profile, short multi-order, random schedule, and positional-radix fallback ablations found no gains on the scored samples. A wider random native sample and an oversized anchor search exceeded their practical CPU budgets and were stopped without accepting candidates.
 - The Python test suite and native Rust tests passed. See the experiment sections below for configurations and reproduction commands.
 
-The commit history available for this project currently spans December 9–15, 2026, with commits on every date in that interval. No December 16 or later commits are present in this checkout. Add a new dated subsection for each later workday when it is recorded, and keep each score under the date it was actually measured. Search seed values in artifact names must not be used as dates.
+The documented commit history spans December 9–16, 2026, with commits on every date in that interval. A DAG-MILP rewrite sweep is in progress on December 16; add its result to the score table only after full-candidate validation. Add a new dated subsection for each later workday when it is recorded, and keep each score under the date supported by its experiment and commit history. Search seed values in artifact names must not be used as dates.
 
 ## Competition model
 

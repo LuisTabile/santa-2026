@@ -16,9 +16,12 @@ The best submitted public-portfolio solution received a Kaggle public score of *
 
 ### Authorial experiment results
 
-The table highlights experiments that changed a fully validated 1,000-puzzle candidate. Dates for earlier milestones follow the project's dated progress log and corresponding commit history; historical CSV artifacts are not retained in the repository. For the latest runs, December 15 is the documented execution and commit date. Suffixes such as `20261215`, `20261216`, and `20261224` identify search seeds, not experiment dates. The repository has commits on every day from December 9 through December 15, 2026. The linked research plan documents methods and reproduction.
+The table highlights experiments that changed a fully validated 1,000-puzzle candidate, dated against the corresponding commit history. Work began on December 9 with the solver and validator foundation; the first full scored-set authorial results were recorded on December 10. The repository has commits on every day from December 9 through December 16, 2026. Suffixes such as `20261215`, `20261216`, and `20261224` identify search seeds, not experiment dates. Historical CSV artifacts are not retained in the repository. The linked research plan documents methods and reproduction.
 | Date recorded | Experiment | Instructions | Saved | Details |
 |---|---|---:|---:|---|
+| Dec 10, 2026 | Base-128 authorial synthesis | 368,703 → **317,754** | 50,949 | [Method and reproduction](docs/authorial-solver-plan.md#radix-and-reverse-anchor-history) |
+| Dec 10, 2026 | Radix, factor search, and register retention | 317,754 → **276,942** | 40,812 | [Method and reproduction](docs/authorial-solver-plan.md#radix-and-reverse-anchor-history) |
+| Dec 11, 2026 | Dynamic scheduling, shared target cones, and expanded radix | 276,942 → **270,788** | 6,154 | [Method and reproduction](docs/authorial-solver-plan.md#radix-and-reverse-anchor-history) |
 | Dec 12, 2026 | Radix bases and factorization | 270,788 → 268,704 | 2,084 | [Method and reproduction](docs/authorial-solver-plan.md#radix-bases-and-factorization) |
 | Dec 12, 2026 | Hard-target schedule | 268,704 → 266,290 | 2,414 | [Method and reproduction](docs/authorial-solver-plan.md#hard-target-schedule) |
 | Dec 12, 2026 | Reverse-anchor construction | 266,290 → 266,283 | 7 | [Method and reproduction](docs/authorial-solver-plan.md#reverse-anchor-construction) |
@@ -34,11 +37,11 @@ The table highlights experiments that changed a fully validated 1,000-puzzle can
 | Dec 13–14, 2026 | Eighteen native beam-search batches | 251,471 → 246,733 | 4,738 | [Method and reproduction](docs/authorial-solver-plan.md#native-beam-continuation-on-fresh-random-samples) |
 | Dec 14, 2026 | Native-search follow-up batches | 246,733 → 242,441 | 4,292 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-target-order-search) |
 | Dec 14, 2026 | Shared scaled-difference search | 242,438 → 242,210 | 228 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-scaled-differences) |
-| Dec 14, 2026 | Checkpointed native search | 242,210 → 242,182 | 28 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-checkpointed-native-search) |
+| Dec 15, 2026 | Checkpointed native search | 242,210 → 242,182 | 28 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-checkpointed-native-search) |
 | Dec 14, 2026 | Initial authorial graph union | 241,782 → 237,436 | 4,346 | [Method and reproduction](docs/authorial-solver-plan.md#initial-authorial-graph-union) |
 | Dec 14, 2026 | Expanded authorial source catalog | 237,436 → 237,191 | 245 | [Method and reproduction](docs/authorial-solver-plan.md#expanded-authorial-source-catalog) |
-| Dec 14, 2026 | Parent-diverse native beam continuation | 237,191 → 235,659 | 1,532 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-parent-diverse-native-beam-continuation) |
-| Dec 14, 2026 | Follow-up graph recombination | 235,659 → 235,658 | 1 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-graph-recombination) |
+| Dec 15, 2026 | Parent-diverse native beam continuation | 237,191 → 235,659 | 1,532 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-parent-diverse-native-beam-continuation) |
+| Dec 15, 2026 | Follow-up graph recombination | 235,659 → 235,658 | 1 | [Method and reproduction](docs/authorial-solver-plan.md#follow-up-graph-recombination) |
 | Dec 15, 2026 | Full MILP graph-union sweep | 235,657 → 235,510 | 147 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-full-milp-graph-union-sweep) |
 | Dec 15, 2026 | Shared target differences | 235,510 → **235,500** | 10 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-shared-target-differences) |
 | Dec 15, 2026 (seed 20261215) | Native beam continuation, round 1 | 235,500 → 235,493 | 7 | [Method and reproduction](docs/authorial-solver-plan.md#evaluated-experiment-fresh-native-beam-continuation) |
@@ -83,7 +86,11 @@ The solver added pressure-aware DAG scheduling, producer rewrites, two-step targ
 
 ### Project work (December 14, 2026)
 
-Native-search batches and follow-ups, shared scaled differences, and checkpointed search improved the authorial candidate. Parent-diverse search and graph recombination further reduced the score. See the experiment table for dated full-candidate results and the [December 14 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-14&until=2026-12-15).
+Native-search batches and follow-ups, shared scaled differences, and initial graph-union experiments improved the authorial candidate. See the experiment table for dated full-candidate results and the [December 14 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-14&until=2026-12-15).
 ### Project work (December 15, 2026)
 
-The full MILP graph-union sweep and shared target-difference search brought the authorial candidate to 235,500. Three native-beam follow-ups reached 235,484. Shared-DAG cost accounting and nine high-budget batches saved 443 instructions, reaching 235,041. Parallel coverage and checkpointed parallel search reached 234,970. Further native-beam batches and local DAG recombination saved 426, reaching **234,544**, replay-validated across all 1,000 puzzles. Details and reproduction steps are linked in the table above and [research plan](docs/authorial-solver-plan.md).
+Checkpointed native search, parent-diverse beam continuation, and graph recombination continued the authorial search. The full MILP graph-union sweep and shared target-difference search brought the candidate to 235,500. Three native-beam follow-ups reached 235,484. Shared-DAG cost accounting and nine high-budget batches saved 443 instructions, reaching 235,041. Parallel coverage and checkpointed parallel search reached 234,970. Further native-beam batches and local DAG recombination saved 426, reaching **234,544**, replay-validated across all 1,000 puzzles. Details and reproduction steps are linked in the table above and [research plan](docs/authorial-solver-plan.md).
+
+### Project work (December 16, 2026)
+
+Experiment dates in the results table and progress log were reconciled with the corresponding daily commit history. An authorial DAG-MILP rewrite sweep is also in progress; its score will be recorded after the full candidate is validated. See the [December 16 commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-16&until=2026-12-17).

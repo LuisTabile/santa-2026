@@ -53,9 +53,15 @@ Build a deterministic, independently implemented solver for Santa 2026 that prod
 - Shared-DAG cone cost accounting and nine high-budget native-beam batches saved another 443 instructions, reaching **235,041**. The final candidate replayed all 1,000 puzzles successfully. Seeds `20261235`–`20261243` are deterministic search seeds, not dates.
 - Parallel native-search pilots and focused follow-ups saved 17 more instructions, reaching 235,024. Checkpointed parallel follow-ups then saved 54 instructions, reaching **234,970**. This remains 110,128 above the reference; seeds are deterministic search seeds, not dates.
 - New native-beam samples, a local candidate-DAG recombination pilot, and a hard-slice follow-up saved a further 426 instructions, reaching **234,544**. A deeper top-eight beam sweep and a product-sum route pilot were neutral. The best candidate remains 109,702 above the reference; see the continuation section for exact configurations.
+- See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-15&until=2026-12-16).
+
+### December 16, 2026
+
 - Nine 64-puzzle candidate-graph rewrite pilots advanced the authorial baseline to 233,965. A full 1,000-puzzle DAG-MILP rewrite sweep then saved 941 instructions; exact validation confirmed **233,024** total. The candidate remains 108,182 above the reference and does not meet the objective.
 - Ten-second MILP, residual-32 route, input-profile, short multi-order, random schedule, and positional-radix fallback ablations found no gains on the scored samples. A wider random native sample and an oversized anchor search exceeded their practical CPU budgets and were stopped without accepting candidates.
+- A fresh search against the 233,024 checkpoint tested native reverse search on six cases (zero wins), two-product sums on the 24 highest-cost cases (routes on two cases, zero wins), and scaled differences on the 32 highest-cost cases (zero routes). A relaxed shared-difference miner found 519 eligible puzzles, but its top estimated-saving cases included programs of only 100–400 instructions; the first exact synthesis did not improve, and the wider MILP pilot was stopped before a full sample completed. A fresh offset ablation for the 12 hardest puzzles was also stopped after its six workers used more than 90 seconds each without finishing a first candidate. All canceled outputs retained and independently validated the 233,024 baseline; no experiment changed the current checkpoint. The next search should start with cost-aware screening before expensive DAG or expression search.
 - The Python test suite and native Rust tests passed. See the experiment sections below for configurations and reproduction commands.
+- See the [daily commit history](https://github.com/LuisTabile/santa-2026/commits/main/?since=2026-12-16&until=2026-12-17).
 
 The documented commit history spans December 9–16, 2026, with commits on every date in that interval. Record later experiment outcomes under the date supported by both the run and commit history. Search seed values in artifact names must not be used as dates.
 

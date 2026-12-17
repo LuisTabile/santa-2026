@@ -49,3 +49,17 @@ A follow-up on the same fixed 13-case sample combined MILP producer selection, t
 A deterministic read-only census tried each of the first four alternate producers for one retained node at a time, then counted retained DAG operations without attempting register compilation. Across all 1,000 scored puzzles, 32 had at least one single-node producer mutation whose DAG was shorter than the current 228,993 incumbent. There were 49 such alternatives, and the best single mutation per puzzle represented 533 theoretical saved instructions before register pressure and exact replay.
 
 The next frozen schedule-beam sample is the 16 highest-potential puzzles: `scored_0182`, `scored_0413`, `scored_0384`, `scored_0936`, `scored_0206`, `scored_0484`, `scored_0408`, `scored_0275`, `scored_0505`, `scored_0351`, `scored_0407`, `scored_0935`, `scored_0534`, `scored_0420`, `scored_0517`, and `scored_0860`. Potential savings are DAG-node counts, not realized score claims.
+
+## Ranked schedule-beam results
+
+The width-4 schedule beam with 64 states per layer ran on the 16 frozen cases, starting from the 228,993 validated candidate. All 16 programs improved; the combined reduction was 509 instructions. The new fully validated 1,000-program candidate totals **228,484**. The per-puzzle savings were: `scored_0182` (49), `scored_0413` (46), `scored_0384` (41), `scored_0936` (37), `scored_0206` (36), `scored_0484` (37), `scored_0408` (33), `scored_0275` (29), `scored_0505` (29), `scored_0351` (26), `scored_0407` (27), `scored_0935` (29), `scored_0534` (20), `scored_0420` (18), `scored_0517` (38), and `scored_0860` (14). Exact validation passed for all 1,000 rows.
+
+The remaining untested cases in the 32-puzzle census are `scored_0791`, `scored_0154`, `scored_0099`, `scored_0415`, `scored_0643`, `scored_0826`, `scored_0640`, `scored_0265`, `scored_0506`, `scored_0894`, `scored_0245`, and `scored_0395`. They form the final planned band for this opportunity family.
+
+Reproduce the ranked 16-case run with:
+
+```powershell
+$env:PYTHONPATH = "src"
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-pressure-schedule-width4.csv --output artifacts/authorial-pressure-ranked-width4.csv --alternate artifacts/authorial-live-range-scheduler-229041.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --strategy greedy --schedule-beam-width 4 --schedule-layer-state-limit 64 --producer-search-limit 4 --workers 4 --include-id scored_0182 --include-id scored_0413 --include-id scored_0384 --include-id scored_0936 --include-id scored_0206 --include-id scored_0484 --include-id scored_0408 --include-id scored_0275 --include-id scored_0505 --include-id scored_0351 --include-id scored_0407 --include-id scored_0935 --include-id scored_0534 --include-id scored_0420 --include-id scored_0517 --include-id scored_0860
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-pressure-ranked-width4.csv
+```

@@ -59,3 +59,7 @@ python -m santa_elf validate data/puzzles.csv artifacts/authorial-window-repair-
 ```
 
 Verification on this branch: all **154 repository tests passed** in 298.90 seconds, `compileall` passed for `src`, `tests`, and `scripts`, and the official validator independently confirmed all 1,000 output programs at 227,887 instructions. The branch has no PR or merge because the current gain is only 424 instructions and does not meet the strict authorial target.
+
+## Planned continuation beyond the rewrite cap
+
+The first full sweep accepted 416 rewrites across 136 puzzles. Nine puzzles reached the per-puzzle cap of 10 accepted rewrites, including cases with remaining adjacent-pair candidates. To test whether the cap truncated useful work, rerun the exhaustive pair sweep on all 1,000 rows from the 227,887 candidate with `--max-rewrites 50`, `--window-budget 10000`, and the same exact replay gate. Keep only strict shorter programs; compare and validate the full output. This continuation stays on the same experiment branch and does not justify a PR by itself.

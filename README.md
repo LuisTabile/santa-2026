@@ -10,13 +10,13 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **228,425 instructions** across all 1,000 scored puzzles. December 17 register-pressure schedule search reduced the validated 229,041-instruction checkpoint by 616. It remains **103,583 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **227,887 instructions** across all 1,000 scored puzzles. The December 17 bounded window-repair experiment reduced the validated 228,311-instruction checkpoint by 424. It remains **103,045 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
 ### Authorial experiment results
 
-The table records selected experiments that changed or evaluated a fully validated 1,000-puzzle candidate, dated against the corresponding commit history. Work began on December 9 with the solver and validator foundation; the first full scored-set authorial results were recorded on December 10. The repository has commits on every day from December 9 through December 16, 2026. Suffixes such as `20261215`, `20261216`, and `20261224` identify search seeds, not experiment dates. Historical CSV artifacts are not retained in the repository. The linked research plan documents methods and reproduction.
+The table records selected experiments that changed or evaluated a fully validated 1,000-puzzle candidate, dated against the corresponding commit history. Work began on December 9 with the solver and validator foundation; the first full scored-set authorial results were recorded on December 10. The repository has commits on every day from December 9 through December 17, 2026. Suffixes such as `20261215`, `20261216`, and `20261224` identify search seeds, not experiment dates. Historical CSV artifacts are not retained in the repository. The linked research plan documents methods and reproduction.
 | Date recorded | Experiment | Instructions | Saved | Details |
 |---|---|---:|---:|---|
 | Dec 10, 2026 | Base-128 authorial synthesis | 368,703 → **317,754** | 50,949 | [Method and reproduction](docs/authorial-solver-plan.md#radix-and-reverse-anchor-history) |
@@ -79,6 +79,7 @@ The table records selected experiments that changed or evaluated a fully validat
 | Dec 16, 2026 | Indexed reverse quotient-lift pilot (3 puzzles) | 229,041 → **229,041** | 0 | [Method and results](docs/authorial-indexed-reverse-lift.md) |
 | Dec 16, 2026 | Complementarity-ranked DAG recombination (8 puzzles) | 229,067 → **229,064** | 3 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 17, 2026 | Register-pressure ranked schedule beam (41 puzzle evaluations) | 229,041 → **228,425** | 616 | [Method and reproduction](docs/authorial-register-pressure-recompute-plan.md#ranked-schedule-beam-results) |
+| Dec 17, 2026 | Bounded authorial instruction-window repair | 228,311 → **227,887** | 424 | [Method and reproduction](docs/authorial-window-repair-plan.md#implementation-and-verification) |
 
 ### Verified public portfolio merge
 

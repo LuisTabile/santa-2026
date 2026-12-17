@@ -52,6 +52,19 @@ candidate SHA-256 is
 `3DAC91AB64435D24E996B002399B0E496A12778BDC8C9FAD33FCD496D35C0660`.
 
 The gain is real but below the pre-registered 25-instruction expansion gate.
+
+### Two-case census follow-up
+
+The post-run structural census identified two rows with one theoretical
+operation of producer-DAG savings (`scored_0532` and `scored_0367`). Both were
+run through the same optimizer settings as a focused follow-up. Neither
+program changed. The complete 1,000-row fallback CSV therefore remains at
+227,813 instructions, with SHA-256
+`3DAC91AB64435D24E996B002399B0E496A12778BDC8C9FAD33FCD496D35C0660`.
+Independent reference validation passed for all 1,000 programs. This closes
+the remaining census opportunities for this source family without meeting
+the expansion gate.
+
 A post-run structural census over all 1,000 puzzles found only two positive
 two-producer DAG mutations under the same four sources, each with one
 theoretical operation of saving (`scored_0532` and `scored_0367`); no single
@@ -100,4 +113,16 @@ python scripts/run_authorial_candidate_graph_pilot.py `
   --include-id scored_0245 --include-id scored_0395
 python -m santa_elf validate data/puzzles.csv `
   artifacts/authorial-repair-dag-complementarity.csv
+
+python scripts/run_authorial_candidate_graph_pilot.py `
+  --baseline artifacts/authorial-repair-dag-complementarity.csv `
+  --alternate artifacts/authorial-live-range-scheduler-229041.csv `
+  --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv `
+  --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv `
+  --output artifacts/authorial-repair-dag-complementarity-census-followup.csv `
+  --strategy greedy --schedule-beam-width 4 `
+  --schedule-layer-state-limit 64 --producer-search-limit 4 --workers 2 `
+  --include-id scored_0532 --include-id scored_0367
+python -m santa_elf validate data/puzzles.csv `
+  artifacts/authorial-repair-dag-complementarity-census-followup.csv
 ```

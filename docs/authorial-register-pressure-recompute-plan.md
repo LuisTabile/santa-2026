@@ -39,3 +39,7 @@ $env:PYTHONPATH = "src"
 python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-live-range-scheduler-229041.csv --output artifacts/authorial-pressure-schedule-width4.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --strategy greedy --schedule-beam-width 4 --schedule-layer-state-limit 64 --producer-search-limit 4 --workers 4 --include-id scored_0446 --include-id scored_0075 --include-id scored_0370 --include-id scored_0865 --include-id scored_0123 --include-id scored_0527 --include-id scored_0771 --include-id scored_0636 --include-id scored_0493 --include-id scored_0036 --include-id scored_0848 --include-id scored_0306 --include-id scored_0655
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-pressure-schedule-width4.csv
 ```
+
+## MILP follow-up probe
+
+A follow-up on the same fixed 13-case sample combined MILP producer selection, two producer-order restarts, two rewrite rounds, internal rewrites, two-step target recipes, and the same schedule beam. It was stopped after more than seven minutes without completing a puzzle. The retained output remained the already validated 228,993 checkpoint; the incomplete run produced no candidate change and no score claim. This indicates that the full MILP/rewrite combination is too expensive for the 13-case follow-up as configured. The next experiment should use a cheap structural prescreen to rank alternate producer mutations before invoking schedule compilation.

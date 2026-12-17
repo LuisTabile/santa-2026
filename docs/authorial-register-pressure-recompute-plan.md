@@ -14,9 +14,9 @@ The 13 opportunities are `scored_0446`, `scored_0075`, `scored_0370`, `scored_08
 
 1. Freeze and exact-validate the three local authorial source CSVs and scored puzzle data.
 2. Run a matched opportunity-ranked pilot with the existing bounded topological schedule beam. The sample is fixed to the 13 DAGs whose selected graph is strictly smaller than every source program.
-3. For any remaining unallocatable DAG, prototype bounded rematerialization: split selected high-fanout producer uses by cloning a value node near a subset of consumers, then reschedule and compile. A clone is retained only if it reduces peak live values and the final replay-valid program remains shorter than the local incumbent.
-4. Add deterministic unit fixtures for pressure reduction, clone limits, dependency correctness, and replay. Compare the cloned candidate against the unmodified compiler on the same graph.
-5. Expand beyond these 13 only if the pilot yields a strict net score reduction. Validate the complete retained-baseline artifact before considering a PR.
+3. If bounded scheduling yields gains, run a second matched pass over the same 13 cases using MILP producer selection, local internal rewrites, and two-step target recipes while retaining the schedule beam.
+4. Only if shorter DAGs remain unallocatable after the stronger producer pass, prototype bounded rematerialization: split selected high-fanout producer uses by cloning a value node near a subset of consumers, then reschedule and compile. A clone is retained only if it reduces peak live values and the final replay-valid program remains shorter than the local incumbent.
+5. Add deterministic unit fixtures for any rematerialization code and its replay behavior. Expand beyond these 13 only if paired runs continue to yield strict net score reductions. Validate the complete retained-baseline artifact before considering a PR.
 
 ## Constraints
 
@@ -27,3 +27,15 @@ The 13 opportunities are `scored_0446`, `scored_0075`, `scored_0370`, `scored_08
 ## Stop conditions
 
 Stop if schedule search and bounded rematerialization cannot compile a DAG under the 48-register limit, if the recomputation overhead consumes all operation savings, or if a candidate fails exact replay.
+
+## First matched pilot
+
+The existing schedule beam was run at width 4 with 64 states per layer on all 13 frozen cases. It shortened eight programs and saved 48 instructions in total: `scored_0075` (10), `scored_0123` (8), `scored_0306` (2), `scored_0370` (9), `scored_0527` (7), `scored_0655` (1), `scored_0848` (3), and `scored_0865` (8). The five other programs were retained unchanged. The full 1,000-row candidate validated at **228,993**, with no regressions. This recovers 48 of the 83 graph-node savings estimated by the read-only census; it is a local result, not a Kaggle submission score. No rematerialization code was needed for this pilot.
+
+Reproduce from the repository root, with the three local authorial source CSVs present, by running:
+
+```powershell
+$env:PYTHONPATH = "src"
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-live-range-scheduler-229041.csv --output artifacts/authorial-pressure-schedule-width4.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --strategy greedy --schedule-beam-width 4 --schedule-layer-state-limit 64 --producer-search-limit 4 --workers 4 --include-id scored_0446 --include-id scored_0075 --include-id scored_0370 --include-id scored_0865 --include-id scored_0123 --include-id scored_0527 --include-id scored_0771 --include-id scored_0636 --include-id scored_0493 --include-id scored_0036 --include-id scored_0848 --include-id scored_0306 --include-id scored_0655
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-pressure-schedule-width4.csv
+```

@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **229,041 instructions** across all 1,000 scored puzzles. December 16 native-search continuation and full-set sweeps reduced the validated 233,024-instruction checkpoint by 3,983. It remains **104,199 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **228,425 instructions** across all 1,000 scored puzzles. December 17 register-pressure schedule search reduced the validated 229,041-instruction checkpoint by 616. It remains **103,583 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -78,6 +78,7 @@ The table records selected experiments that changed or evaluated a fully validat
 | Dec 16, 2026 | Opportunity-ranked distributive factoring (8 puzzles) | 229,043 → **229,041** | 2 | [Method and reproduction](docs/authorial-algebraic-factoring.md#opportunity-ranked-sweep) |
 | Dec 16, 2026 | Indexed reverse quotient-lift pilot (3 puzzles) | 229,041 → **229,041** | 0 | [Method and results](docs/authorial-indexed-reverse-lift.md) |
 | Dec 16, 2026 | Complementarity-ranked DAG recombination (8 puzzles) | 229,067 → **229,064** | 3 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
+| Dec 17, 2026 | Register-pressure ranked schedule beam (41 puzzle evaluations) | 229,041 → **228,425** | 616 | [Method and reproduction](docs/authorial-register-pressure-recompute-plan.md#ranked-schedule-beam-results) |
 
 ### Verified public portfolio merge
 

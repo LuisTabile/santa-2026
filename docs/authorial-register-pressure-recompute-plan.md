@@ -16,7 +16,7 @@ The 13 opportunities are `scored_0446`, `scored_0075`, `scored_0370`, `scored_08
 2. Run a matched opportunity-ranked pilot with the existing bounded topological schedule beam. The sample is fixed to the 13 DAGs whose selected graph is strictly smaller than every source program.
 3. If bounded scheduling yields gains, run a second matched pass over the same 13 cases using MILP producer selection, local internal rewrites, and two-step target recipes while retaining the schedule beam.
 4. Only if shorter DAGs remain unallocatable after the stronger producer pass, prototype bounded rematerialization: split selected high-fanout producer uses by cloning a value node near a subset of consumers, then reschedule and compile. A clone is retained only if it reduces peak live values and the final replay-valid program remains shorter than the local incumbent.
-5. Add deterministic unit fixtures for any rematerialization code and its replay behavior. Expand beyond these 13 only if paired runs continue to yield strict net score reductions. Validate the complete retained-baseline artifact before considering a PR.
+5. Add deterministic unit fixtures for any rematerialization code and its replay behavior. Expand beyond the initial opportunities only if paired runs continue to yield strict net score reductions. Validate the complete retained-baseline artifact before considering a PR.
 
 ## Constraints
 
@@ -43,3 +43,9 @@ python -m santa_elf validate data/puzzles.csv artifacts/authorial-pressure-sched
 ## MILP follow-up probe
 
 A follow-up on the same fixed 13-case sample combined MILP producer selection, two producer-order restarts, two rewrite rounds, internal rewrites, two-step target recipes, and the same schedule beam. It was stopped after more than seven minutes without completing a puzzle. The retained output remained the already validated 228,993 checkpoint; the incomplete run produced no candidate change and no score claim. This indicates that the full MILP/rewrite combination is too expensive for the 13-case follow-up as configured. The next experiment should use a cheap structural prescreen to rank alternate producer mutations before invoking schedule compilation.
+
+## One-mutation opportunity census
+
+A deterministic read-only census tried each of the first four alternate producers for one retained node at a time, then counted retained DAG operations without attempting register compilation. Across all 1,000 scored puzzles, 32 had at least one single-node producer mutation whose DAG was shorter than the current 228,993 incumbent. There were 49 such alternatives, and the best single mutation per puzzle represented 533 theoretical saved instructions before register pressure and exact replay.
+
+The next frozen schedule-beam sample is the 16 highest-potential puzzles: `scored_0182`, `scored_0413`, `scored_0384`, `scored_0936`, `scored_0206`, `scored_0484`, `scored_0408`, `scored_0275`, `scored_0505`, `scored_0351`, `scored_0407`, `scored_0935`, `scored_0534`, `scored_0420`, `scored_0517`, and `scored_0860`. Potential savings are DAG-node counts, not realized score claims.

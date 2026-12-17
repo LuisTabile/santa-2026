@@ -1,4 +1,4 @@
-# Register-Pressure Rematerialization Plan
+# Register-Pressure Schedule and Rematerialization Plan
 
 ## Objective
 
@@ -63,3 +63,17 @@ $env:PYTHONPATH = "src"
 python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-pressure-schedule-width4.csv --output artifacts/authorial-pressure-ranked-width4.csv --alternate artifacts/authorial-live-range-scheduler-229041.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --strategy greedy --schedule-beam-width 4 --schedule-layer-state-limit 64 --producer-search-limit 4 --workers 4 --include-id scored_0182 --include-id scored_0413 --include-id scored_0384 --include-id scored_0936 --include-id scored_0206 --include-id scored_0484 --include-id scored_0408 --include-id scored_0275 --include-id scored_0505 --include-id scored_0351 --include-id scored_0407 --include-id scored_0935 --include-id scored_0534 --include-id scored_0420 --include-id scored_0517 --include-id scored_0860
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-pressure-ranked-width4.csv
 ```
+
+## Final census band
+
+The width-4 schedule beam then evaluated the remaining 12 IDs from the one-mutation census. All 12 programs improved, saving 59 instructions: `scored_0245` (1), `scored_0395` (1), `scored_0099` (4), `scored_0265` (1), `scored_0506` (1), `scored_0415` (1), `scored_0154` (34), `scored_0791` (11), `scored_0640` (1), `scored_0826` (1), `scored_0894` (1), and `scored_0643` (2). The retained-baseline artifact passed exact validation on all 1,000 scored puzzles at **228,425** (SHA-256 `432368070d312e1a5ffe80e9291601147914a58fa384227bb089292b1c3259d9`). Across all 41 evaluations in the initial and opportunity-ranked bands, the full validated candidate improved by 616 over 229,041. No public solution rows were used, and no Kaggle submission score is claimed.
+
+Reproduce the final band with:
+
+```powershell
+$env:PYTHONPATH = "src"
+python scripts/run_authorial_candidate_graph_pilot.py --baseline artifacts/authorial-pressure-ranked-width4.csv --output artifacts/authorial-pressure-finalband-width4.csv --alternate artifacts/authorial-live-range-scheduler-229041.csv --alternate artifacts/authorial-graph-union-alllocal-full-20261290.csv --alternate artifacts/authorial-graph-milp-rewrite-full-seed20261274.csv --strategy greedy --schedule-beam-width 4 --schedule-layer-state-limit 64 --producer-search-limit 4 --workers 4 --include-id scored_0791 --include-id scored_0154 --include-id scored_0099 --include-id scored_0415 --include-id scored_0643 --include-id scored_0826 --include-id scored_0640 --include-id scored_0265 --include-id scored_0506 --include-id scored_0894 --include-id scored_0245 --include-id scored_0395
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-pressure-finalband-width4.csv
+```
+
+The repository test suite passed all 147 tests after this experiment. `python -m compileall -q src scripts` also completed successfully. The next potential step is a cheaper screening strategy for additional producer-mutation DAGs; the MILP/rewrite combination tested here was stopped for runtime before completing a puzzle.

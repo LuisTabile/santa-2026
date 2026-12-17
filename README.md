@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **227,887 instructions** across all 1,000 scored puzzles. The December 17 bounded window-repair experiment reduced the validated 228,311-instruction checkpoint by 424. It remains **103,045 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **227,828 instructions** across all 1,000 scored puzzles. The December 17 bounded window-repair experiment reduced the validated 228,311-instruction checkpoint by 483. It remains **102,986 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -80,6 +80,7 @@ The table records selected experiments that changed or evaluated a fully validat
 | Dec 16, 2026 | Complementarity-ranked DAG recombination (8 puzzles) | 229,067 → **229,064** | 3 | [Method and reproduction](docs/authorial-solver-plan.md#december-16-native-search-continuation) |
 | Dec 17, 2026 | Register-pressure ranked schedule beam (41 puzzle evaluations) | 229,041 → **228,425** | 616 | [Method and reproduction](docs/authorial-register-pressure-recompute-plan.md#ranked-schedule-beam-results) |
 | Dec 17, 2026 | Bounded authorial instruction-window repair | 228,311 → **227,887** | 424 | [Method and reproduction](docs/authorial-window-repair-plan.md#implementation-and-verification) |
+| Dec 17, 2026 | Window-repair continuation with a higher rewrite cap | 227,887 → **227,828** | 59 | [Method and reproduction](docs/authorial-window-repair-plan.md#rewrite-cap-continuation) |
 
 ### Verified public portfolio merge
 

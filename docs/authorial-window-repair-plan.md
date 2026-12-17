@@ -58,8 +58,29 @@ python scripts/run_window_repair_pilot.py `
 python -m santa_elf validate data/puzzles.csv artifacts/authorial-window-repair-full.csv
 ```
 
-Verification on this branch: all **154 repository tests passed** in 298.90 seconds, `compileall` passed for `src`, `tests`, and `scripts`, and the official validator independently confirmed all 1,000 output programs at 227,887 instructions. The branch has no PR or merge because the current gain is only 424 instructions and does not meet the strict authorial target.
+Verification at the first pilot checkpoint: all **154 repository tests passed** in 298.90 seconds, `compileall` passed for `src`, `tests`, and `scripts`, and the official validator confirmed all 1,000 programs at 227,887 instructions. The higher-cap continuation below was separately validated after these checks.
 
-## Planned continuation beyond the rewrite cap
+## Rewrite-cap continuation
 
-The first full sweep accepted 416 rewrites across 136 puzzles. Nine puzzles reached the per-puzzle cap of 10 accepted rewrites, including cases with remaining adjacent-pair candidates. To test whether the cap truncated useful work, rerun the exhaustive pair sweep on all 1,000 rows from the 227,887 candidate with `--max-rewrites 50`, `--window-budget 10000`, and the same exact replay gate. Keep only strict shorter programs; compare and validate the full output. This continuation stays on the same experiment branch and does not justify a PR by itself.
+The first full sweep accepted 416 rewrites across 136 puzzles. Nine puzzles reached the per-puzzle cap of 10 accepted rewrites, including cases with remaining adjacent-pair candidates. To test whether the cap truncated useful work, the exhaustive pair sweep was rerun on all 1,000 rows from the 227,887 candidate with `--max-rewrites 50`, `--window-budget 10000`, and the same exact replay gate. It shortened six puzzles by a further 59 instructions, reaching **227,828**. The final CSV passed the official validator for all 1,000 programs. This brings the total branch reduction from 228,311 to 227,828 to **483 instructions**. It remains **102,986 above** the 124,842 authorial target; this continuation does not meet the target or warrant merging the branch.
+
+Reproduce the continuation from the previous full-pilot artifact:
+
+```powershell
+$env:PYTHONPATH = "src"
+python scripts/run_window_repair_pilot.py `
+  --puzzles data/puzzles.csv `
+  --baseline artifacts/authorial-window-repair-full.csv `
+  --output artifacts/authorial-window-repair-continuation.csv `
+  --sample-count 1000 `
+  --max-window 2 `
+  --window-budget 10000 `
+  --max-states 4000 `
+  --max-rewrites 50
+python -m santa_elf validate data/puzzles.csv artifacts/authorial-window-repair-continuation.csv
+```
+
+- Previous candidate SHA-256: `B6B46D02A8746A0D0300F5EE5DFDAD2FD11BA580E63D6839E49B10BC017371CC`
+- Continuation candidate SHA-256: `4172CB5E2B523A902AEC793C71C987DB82F0B193955CE31A718102ACD91F9B41`
+- Continuation artifact: `artifacts/authorial-window-repair-continuation.csv` (ignored local output)
+- Result: 227,887 → **227,828**, saving 59 instructions across six puzzles; all 1,000 programs replay-validated.

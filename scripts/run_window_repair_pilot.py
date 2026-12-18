@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import argparse
 import csv
-from pathlib import Path
 import random
+from pathlib import Path
 
 from santa_elf.models import Instruction
 from santa_elf.simulator import simulate

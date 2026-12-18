@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 
 from .models import Instruction, Puzzle
 from .simulator import ProgramError, simulate
-
 
 RegisterState = tuple[int | None, ...]
 SearchState = tuple[RegisterState, int]
@@ -125,7 +124,6 @@ def repair_window(
         & ~window_trace.target_masks_before[start]
         & ~window_trace.target_masks_after[stop]
     )
-    all_target_bits = dict(window_trace.target_bits)
     required_targets = tuple(
         target for target, bit in window_trace.target_bits if required_mask & bit
     )

@@ -100,9 +100,8 @@ class WindowRepairTests(unittest.TestCase):
         program = (Instruction("*", 0, 0, 1),)
 
         for start, stop in ((-1, 1), (0, 0), (0, 2), (True, 1)):
-            with self.subTest(start=start, stop=stop):
-                with self.assertRaises(ValueError):
-                    repair_window(puzzle, program, start, stop)
+            with self.subTest(start=start, stop=stop), self.assertRaises(ValueError):
+                repair_window(puzzle, program, start, stop)
 
 
 if __name__ == "__main__":

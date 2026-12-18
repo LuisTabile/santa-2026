@@ -10,7 +10,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 ## Results
 
-The latest **authorial** candidate uses no public solution rows and totals **227,828 instructions** across all 1,000 scored puzzles. The December 17 bounded window-repair experiment reduced the validated 228,311-instruction checkpoint by 483. It remains **102,986 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
+The latest **authorial** candidate uses no public solution rows and totals **227,813 instructions** across all 1,000 scored puzzles. Bounded instruction-window repair and a follow-up search over locally generated producer graphs reduced the validated 228,425-instruction `main` checkpoint by 612. It remains **102,971 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
 
 The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
 
@@ -81,6 +81,7 @@ The table records selected experiments that changed or evaluated a fully validat
 | Dec 17, 2026 | Register-pressure ranked schedule beam (41 puzzle evaluations) | 229,041 → **228,425** | 616 | [Method and reproduction](docs/authorial-register-pressure-recompute-plan.md#ranked-schedule-beam-results) |
 | Dec 17, 2026 | Bounded authorial instruction-window repair | 228,311 → **227,887** | 424 | [Method and reproduction](docs/authorial-window-repair-plan.md#implementation-and-verification) |
 | Dec 17, 2026 | Window-repair continuation with a higher rewrite cap | 227,887 → **227,828** | 59 | [Method and reproduction](docs/authorial-window-repair-plan.md#rewrite-cap-continuation) |
+| Dec 17, 2026 | Local DAG complementarity census follow-up | 227,828 → **227,813** | 15 | [Method and reproduction](docs/authorial-repair-dag-complementarity-plan.md#two-case-census-follow-up) |
 
 ### Verified public portfolio merge
 

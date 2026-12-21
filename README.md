@@ -12,7 +12,7 @@ See the [official competition page](https://www.kaggle.com/competitions/santa-20
 
 The latest **authorial** candidate uses no public solution rows and totals **227,813 instructions** across all 1,000 scored puzzles. Bounded instruction-window repair and a follow-up search over locally generated producer graphs reduced the validated 228,425-instruction `main` checkpoint by 612. It remains **102,971 above** the 124,842 reference. This is a locally replay-validated candidate result, not a Kaggle submission score.
 
-The best submitted public-portfolio solution received a Kaggle public score of **124,842**. It uses credited third-party solutions and does not meet the independent-authorial objective.
+The best submitted public-portfolio solution received a Kaggle public score of **124,842**. A newer, locally replay-validated public portfolio candidate now totals **124,156** after merging the December 21 Ishan Karnick v2271 frontier; it saves 686 instructions across 335 puzzles and has not yet been submitted to Kaggle. See the [experiment report](docs/public-frontier-v2271-results.md). It uses credited third-party solutions and does not meet the independent-authorial objective.
 
 ### Authorial experiment results
 

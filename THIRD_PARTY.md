@@ -14,6 +14,8 @@ The latest candidate also uses `submission.csv` from [ZhuRunda's Kaggle dataset]
 
 The best submitted merge also uses the public `submission.csv` from [Ishan Karnick's Kaggle dataset](https://www.kaggle.com/datasets/ishankarnick/santa-2026-frontier-programs), version 1300 (downloaded December 9, 2026). Its README states Apache License 2.0 and notes that CC0 programs from alexchilton retain CC0 status. The merged CSV is kept under ignored `artifacts/`; its selected programs are independently replayed before use. Consult the dataset's README and credits for source-level attribution and license details.
 
+A newer version 2271 snapshot was retrieved on December 21, 2026 and produced a locally replay-validated 124,156-instruction candidate. Its source CSV remains under ignored `artifacts/public_sources/`; the programs are not redistributed by this repository. Source-level credits and inherited licenses are documented in the dataset's `CREDITS.md`. The experiment and validation details are in [the v2271 report](docs/public-frontier-v2271-results.md).
+
 [Georgy Mamarin's Santa 2026 Public Frontier dataset](https://www.kaggle.com/datasets/georgymamarin/santa-2026-two-program-lineages), version 54, was evaluated as an additional candidate. Its verified programs did not improve any puzzle in the submitted portfolio, and none were selected. The dataset specifies `Other (specified in description)` as its license; its materials were used only for local evaluation and are not redistributed in this repository.
 
 ## Santa 2026 Deep Rebuild Annealing
